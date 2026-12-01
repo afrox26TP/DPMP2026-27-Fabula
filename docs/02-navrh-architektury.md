@@ -96,7 +96,7 @@ JSON, pole jako sloupce v diagramu (bez `password_hash`). Bez prihlaseni `401`, 
 | POST `/api/auth/login` | overi heslo a zalozi relaci | `200` + cookie, `401` spatne jmeno nebo heslo |
 | POST `/api/auth/logout` | smaze relaci | `204` |
 | GET `/api/auth/me` | kdo je prihlaseny | `{id, username}` |
-| PUT `/api/auth/me` | zmeni heslo `{password, new_password}` | `204` |
+| PUT `/api/auth/me` | zmeni heslo `{password, new_password}` a odhlasi vsechny relace (i tuto) | `204`, `403` spatne puvodni heslo |
 | DELETE `/api/auth/me` | smaze ucet i s daty | `204` |
 | GET `/api/projects`, `/api/styles`, `/api/projects/{id}/chapters`, `/api/projects/{id}/codex` | seznam vlastnich zaznamu | pole zaznamu |
 | POST na stejne cesty | zalozi zaznam | `201` + zaznam |
