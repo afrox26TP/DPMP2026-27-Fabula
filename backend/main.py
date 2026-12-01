@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 import auth
 import chapters
+import codex
 import projects
 import styles
 from db import init
@@ -17,6 +18,7 @@ app.include_router(auth.router)
 app.include_router(styles.router)
 app.include_router(projects.router)
 app.include_router(chapters.router)
+app.include_router(codex.router)
 
 
 @app.middleware("http")  # plati pro vsechny cesty vcetne /docs, takze ji cizi stranka nevlozi ani do ramce
