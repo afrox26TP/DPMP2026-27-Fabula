@@ -5,6 +5,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 import auth
+import projects
 import styles
 from db import init
 
@@ -13,6 +14,7 @@ app = FastAPI(title="Fabula")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])  # jen mistni adresa, proti DNS rebindingu
 app.include_router(auth.router)
 app.include_router(styles.router)
+app.include_router(projects.router)
 
 
 @app.middleware("http")  # plati pro vsechny cesty vcetne /docs, takze ji cizi stranka nevlozi ani do ramce
