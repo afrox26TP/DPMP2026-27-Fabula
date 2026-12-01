@@ -105,9 +105,15 @@ JSON, pole jako sloupce v diagramu (bez `password_hash`). Bez prihlaseni `401`, 
 
 Priklad: `PUT /api/chapters/7` s telem `{"position": 2, "title": "Boure", "text": "…"}` vrati `200` a `{"id": 7, "project_id": 3, "position": 2, "title": "Boure", "text": "…"}`.
 
+Heslo musi mit aspon 15 znaku, kratsi je bez dvoufaktoroveho overeni slabe [5]. Backend prijme jen hlavicku `Host` `127.0.0.1` nebo `localhost` (jinak `400` s textem `Invalid host header`, obrana proti DNS rebindingu). Cookie se `SameSite` prohlizec posle i ze stranky na jinem portu localhostu, protoze do pojmu *site* se port nepocita [6]; backend proto odpovi `403` na kazdy pozadavek, jehoz hlavicka `Sec-Fetch-Site` neni `same-origin` (vlastni stranka) ani `none` (adresa zadana rucne nebo ze zalozky) [7, 8]. Plati to i pro dokumentaci API na `/docs`, kterou by jinak cizi stranka mohla vlozit do neviditelneho ramce a podstrcit uzivateli kliknuti treba na smazani uctu, a take pro odkazy na Fabulu z jinych stranek. Hlavicku prohlizec posila i po HTTP, protoze adresy localhostu bere jako duveryhodne [7]. Pozadavek bez ni backend pusti: chybi u curlu a testu, ale i ve starsich verzich prohlizecu (Safari ji posila az od verze 16.4 z brezna 2023), pro ktere [7] vyzaduje jeste kontrolu hlavicky `Origin`; Fabula ji vynechava, protoze pocita s aktualnim prohlizecem.
+
 ## Zdroje
 
 1. OWASP. *Password Storage Cheat Sheet*. Online. [b. r.]. Dostupne z: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html. [cit. 2026-11-26].
 2. OWASP. *Session Management Cheat Sheet*. Online. [b. r.]. Dostupne z: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html. [cit. 2026-11-26].
 3. SQLITE. *SQLite Foreign Key Support*. Online. 2026. Dostupne z: https://www.sqlite.org/foreignkeys.html. [cit. 2026-11-26].
 4. FASTAPI. *Handling Errors*. Online. [b. r.]. Dostupne z: https://fastapi.tiangolo.com/tutorial/handling-errors/. [cit. 2026-11-26].
+5. OWASP. *Authentication Cheat Sheet*. Online. [b. r.]. Dostupne z: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html. [cit. 2026-12-01].
+6. MOZILLA. *Site*. Online. 2026. Dostupne z: https://developer.mozilla.org/en-US/docs/Glossary/Site. [cit. 2026-12-01].
+7. OWASP. *Cross-Site Request Forgery Prevention Cheat Sheet*. Online. [b. r.]. Dostupne z: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html. [cit. 2026-12-01].
+8. MOZILLA. *Sec-Fetch-Site header*. Online. 2026. Dostupne z: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Site. [cit. 2026-12-01].
