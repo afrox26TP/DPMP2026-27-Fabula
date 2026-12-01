@@ -3,3 +3,4 @@ koboldcpp/
 data/
 stories/
 mereni/
+__pycache__/
