@@ -14,7 +14,9 @@ header h1 { margin-right: auto; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 label { display: grid; gap: .25rem; }
 .editor { display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; gap: 1.5rem; align-items: start; }
-.editor section { display: grid; gap: .5rem; justify-items: start; }
+.editor section { display: grid; gap: .5rem; }
+.editor .row input { flex: 1; }
+.idea { text-align: left; }
 .text { width: 100%; box-sizing: border-box; height: 65vh; resize: vertical; padding: .75rem; font: 1.1rem/1.6 Georgia, serif; }
 .plan { white-space: pre-wrap; }
 @media (max-width: 50rem) { .editor { grid-template-columns: 1fr; } }

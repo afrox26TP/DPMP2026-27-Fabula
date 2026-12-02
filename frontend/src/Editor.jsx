@@ -1,6 +1,6 @@
-// editor projektu: pole pribehu, kapitoly a pokracovani pribehu modelem (llm/story.js)
+// editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { continueStory } from "../../llm/story.js"
+import { continueStory, rewritePassage, suggestIdeas, suggestOutline } from "../../llm/story.js"
 import { api } from "./api.js"
 
 const join = chapters => chapters.map(c => c.text).join("\n\n") // pro model jsou kapitoly jeden text (docs/02)
@@ -9,8 +9,11 @@ export default function Editor({ id }) {
   const [project, setProject] = useState()
   const [chapters, setChapters] = useState([])
   const [current, setCurrent] = useState() // id otevrene kapitoly
-  const [busy, setBusy] = useState(false) // model pise, editor je jen ke cteni
+  const [busy, setBusy] = useState("") // co prave dela model, editor je mezitim jen ke cteni
   const [plan, setPlan] = useState("")
+  const [ideas, setIdeas] = useState([])
+  const [instruction, setInstruction] = useState("") // pokyn pro prepis vyberu
+  const [undo, setUndo] = useState() // projekt a kapitoly pred posledni zmenou od modelu
   const [error, setError] = useState("")
   const saved = useRef({}) // naposled ulozena podoba projektu a kapitol (JSON), uklada se jen zmena
   const flush = useRef() // ulozi zmeny hned, vola se i pri odchodu z editoru
@@ -41,8 +44,8 @@ export default function Editor({ id }) {
     return () => clearTimeout(timer)
   }, [project, chapters])
 
-  // kdyz model pise, je videt konec textu
-  useEffect(() => { if (busy && area.current) area.current.scrollTop = area.current.scrollHeight }, [busy, chapters])
+  // kdyz model pise pokracovani, je videt konec textu
+  useEffect(() => { if (busy == "Writing" && area.current) area.current.scrollTop = area.current.scrollHeight }, [busy, chapters])
 
   function edit(changes) {
     const next = chapters.map(c => (c.id == current ? { ...c, ...changes } : c))
@@ -50,6 +53,7 @@ export default function Editor({ id }) {
     if (join(next).slice(0, upTo) != join(chapters).slice(0, upTo))
       setProject({ ...project, memory: "", memory_up_to: 0 }) // zmena uz shrnuteho textu, pamet se pri dalsim pokracovani spocita znovu (docs/02)
     setChapters(next)
+    setUndo() // po vlastni uprave by Undo vratilo i ji
   }
 
   async function addChapter() {
@@ -58,56 +62,104 @@ export default function Editor({ id }) {
     saved.current[chapter.id] = JSON.stringify(chapter)
     setChapters([...chapters, chapter])
     setCurrent(chapter.id)
+    setUndo()
   }
 
-  // pripise dalsi kus pribehu na konec posledni kapitoly, text se ukazuje prubezne
-  async function write() {
-    const last = chapters.at(-1)
-    const story = { ...project, text: join(chapters), memoryUpTo: project.memory_up_to }
-    const show = text => setChapters(list => list.map(c => (c.id == last.id ? { ...c, text } : c)))
-    const add = text => (last.text ? `${last.text}\n\n${text}` : text)
-    let streamed = ""
-    setBusy(true)
-    setCurrent(last.id)
-    setPlan("")
+  const toStory = () => ({ ...project, text: join(chapters), memoryUpTo: project.memory_up_to }) // story.js pise memoryUpTo
+  const show = (id, text) => setChapters(list => list.map(c => (c.id == id ? { ...c, text } : c))) // prubezny text od modelu
+
+  // spusti nastroj modelu; pri chybe se rozepsany text a osnova vrati
+  async function run(status, job) {
+    setBusy(status)
     setError("")
     try {
-      show(add(await continueStory(story, setPlan, piece => show(add(streamed += piece)))))
+      await job()
     } catch (e) {
-      show(last.text) // rozepsany text se zahodi
+      setChapters(chapters)
+      setProject(p => ({ ...p, outline: project.outline }))
       setError(e.message)
     } finally {
-      setProject(p => ({ ...p, memory: story.memory, memory_up_to: story.memoryUpTo })) // pamet se mohla doplnit i pred chybou
-      setBusy(false)
+      setBusy("")
     }
+  }
+  const undoable = (status, job) => run(status, async () => { await job(); setUndo({ project, chapters }) })
+
+  // pripise dalsi kus pribehu na konec posledni kapitoly; idea = vybrany navrh deje, jinak dej naplanuje model
+  const write = idea => undoable("Writing", async () => {
+    const last = chapters.at(-1)
+    const story = toStory()
+    const add = text => (last.text ? `${last.text}\n\n${text}` : text)
+    let streamed = ""
+    setCurrent(last.id)
+    setPlan("")
+    setIdeas([])
+    try {
+      show(last.id, add(await continueStory(story, setPlan, piece => show(last.id, add(streamed += piece)), idea)))
+    } finally {
+      setProject(p => ({ ...p, memory: story.memory, memory_up_to: story.memoryUpTo })) // pamet se mohla doplnit i pred chybou
+    }
+  })
+
+  const suggest = () => run("Thinking up ideas", async () => setIdeas(await suggestIdeas(toStory())))
+
+  const makeOutline = () => undoable("Outlining", async () => {
+    let streamed = ""
+    const outline = await suggestOutline(project, piece => setProject({ ...project, outline: streamed += piece }))
+    setProject({ ...project, outline })
+  })
+
+  // prepise oznaceny kus otevrene kapitoly podle pokynu, text se ukazuje prubezne
+  const rewrite = () => undoable("Rewriting", async () => {
+    const { selectionStart: from, selectionEnd: to } = area.current
+    const at = join([...chapters.slice(0, chapters.indexOf(chapter)), { text: "" }]).length // kde kapitola zacina v celem textu
+    const put = text => chapter.text.slice(0, from) + text + chapter.text.slice(to)
+    let streamed = ""
+    const text = await rewritePassage(toStory(), at + from, at + to, instruction, piece => show(chapter.id, put(streamed += piece)))
+    edit({ text: put(text) }) // prepis uz shrnuteho textu vynuluje pamet
+  })
+
+  function revert() {
+    setProject(undo.project)
+    setChapters(undo.chapters)
+    setUndo()
   }
 
   if (!project) return error && <p className="error">{error}</p>
   const chapter = chapters.find(c => c.id == current)
   const field = (key, label, rows) => {
-    const props = { value: project[key], onChange: e => setProject({ ...project, [key]: e.target.value }) }
+    const props = { value: project[key], onChange: e => { setProject({ ...project, [key]: e.target.value }); setUndo() } }
     return <label>{label}{rows ? <textarea rows={rows} {...props} /> : <input {...props} />}</label>
   }
 
   return (
     <main className="editor">
-      <fieldset className="stack" disabled={busy}>
+      <fieldset className="stack" disabled={!!busy}>
         {field("name", "Title")}
         {field("genre", "Genre")}
         {field("premise", "Premise", 4)}
         {field("outline", "Outline", 8)}
+        <button onClick={makeOutline}>Suggest outline</button>
         {field("memory", `Story memory, covers ${project.memory_up_to} of ${join(chapters).length} characters`, 8)}
       </fieldset>
       <section>
-        <fieldset className="row" disabled={busy}>
+        <fieldset className="row" disabled={!!busy}>
           <select value={current ?? ""} onChange={e => setCurrent(+e.target.value)}>
             {chapters.map((c, i) => <option key={c.id} value={c.id}>{`${i + 1}. ${c.title || "Untitled"}`}</option>)}
           </select>
           {chapter && <input placeholder="Chapter title" value={chapter.title} onChange={e => edit({ title: e.target.value })} />}
           <button onClick={addChapter}>New chapter</button>
         </fieldset>
-        {chapter && <textarea ref={area} className="text" readOnly={busy} value={chapter.text} onChange={e => edit({ text: e.target.value })} />}
-        <button onClick={write} disabled={busy || !chapters.length}>{busy ? "Writing…" : "Continue"}</button>
+        {chapter && <textarea ref={area} className="text" readOnly={!!busy} value={chapter.text} onChange={e => edit({ text: e.target.value })} />}
+        <fieldset className="row" disabled={!!busy || !chapter}>
+          <button onClick={() => write()}>Continue</button>
+          <button onClick={suggest}>Ideas</button>
+          <input placeholder="How to rewrite the selection (optional)" value={instruction} onChange={e => setInstruction(e.target.value)} />
+          <button onClick={rewrite}>Rewrite selection</button>
+          {undo && <button onClick={revert}>Undo</button>}
+        </fieldset>
+        {busy && <p className="muted">{busy}…</p>}
+        {ideas.length > 0 && <p className="muted">Pick an idea to write it next:</p>}
+        {ideas.map(idea => <button key={idea} className="idea" disabled={!!busy} onClick={() => write(idea)}>{idea}</button>)}
         {plan && <p className="muted plan">Plan: {plan}</p>}
         {error && <p className="error">{error}</p>}
       </section>

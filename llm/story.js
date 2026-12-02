@@ -29,11 +29,25 @@ Facts: places, objects, rules, secrets and promises that may matter later.
 Events: one line per important event, in order. Keep all earlier events (condense the oldest if needed) and add the new ones.
 Now: where things stand at the end – who is where, what is unresolved, what is about to happen.
 Keep the notes under 400 words. Output only the notes.`
+const OUTLINE = "Create an outline for this story: a numbered list of chapters or scenes, each with 1–3 sentences on what happens. Output only the outline as plain text without Markdown."
+const SUGGEST = `Suggest 3 clearly different ideas for what could happen next, directly after the story's last line. Each is 1–2 sentences about one concrete development – a complication, a revelation, a decision, a new person or place – that builds on what has been established, doesn't repeat anything that already happened, and is small enough to be told slowly in about ${WORDS} words. Make one of them surprising. Output only a numbered list (1., 2., 3.).`
+const rewrite = (passage, instruction) => `Passage to rewrite (${passage.split(/\s+/).length} words):
+"""
+${passage}
+"""
+
+Rewrite the passage. ${instruction ? `Instruction: ${instruction}` : "Make it more vivid and detailed."}
+Keep roughly the same length and number of paragraphs unless the instruction says otherwise. Rewrite only this passage – do not continue the story past its end. Output only the rewritten passage, no comments.`
 
 // samplery: proza ma navic DRY proti opakovani (0 = hlida cely kontext), poznamky jsou presnejsi
 const PROSE = { temperature: 0.8, min_p: 0.05, dry_multiplier: 0.8, dry_allowed_length: 4, dry_penalty_last_n: 0, dry_sequence_breakers: ["\n", "*"] }
 const IDEAS = { temperature: 0.8, min_p: 0.1 }
 const EXACT = { temperature: 0.4, min_p: 0.1 }
+const REWRITE = { temperature: 0.8, min_p: 0.05 } // bez DRY: puvodni kus je v kontextu a prepis z nej smi brat
+
+// useknuty seznam prijde o nedopsany posledni radek, useknuta proza o nedopsanou vetu
+const lines = ({ text, cut }) => (cut && !/[.!?…]["”’*)]*\s*$/.test(text) ? text.slice(0, text.lastIndexOf("\n") + 1) : text)
+const sentences = ({ text, cut }) => (cut && text.match(/[\s\S]*[.!?…]["”’*)]*(?=\s|$)/)?.[0]) || text
 
 export const newStory = fields => ({ genre: "", premise: "", outline: "", text: "", memory: "", memoryUpTo: 0, ...fields })
 
@@ -74,20 +88,44 @@ async function ask(story, task, maxTokens, samplers, onText) {
   return chat([{ role: "system", content: WRITER }, { role: "user", content: message(story, part, task) }], maxTokens, samplers, onText)
 }
 
-// pripise jeden krok pribehu: doplni pamet, necha model naplanovat dalsi dej a pak ho napsat
-export async function continueStory(story, onPlan, onText) {
+// pripise jeden krok pribehu: doplni pamet, necha model naplanovat dalsi dej (nebo vezme vybrany navrh, idea) a pak ho napsat
+export async function continueStory(story, onPlan, onText, idea) {
   await updateMemory(story)
   let task = OPENING
   if (story.text) {
-    let { text: plan, cut } = await ask(story, PLAN, 200, IDEAS)
-    if (cut && !/[.!?…]["”’*)]*\s*$/.test(plan)) plan = plan.slice(0, plan.lastIndexOf("\n") + 1) // useknuty plan prijde o nedopsany posledni radek
+    const plan = idea ?? lines(await ask(story, PLAN, 200, IDEAS))
     if (!plan.trim()) throw new Error("The model returned an empty or cut plan.")
     onPlan?.(plan)
     task = write(plan)
   }
-  let { text, cut } = await ask(story, task, 1000, PROSE, onText)
-  if (cut) text = text.match(/[\s\S]*[.!?…]["”’*)]*(?=\s|$)/)?.[0] ?? text // useknutou odpoved zkrati na posledni celou vetu
+  const text = sentences(await ask(story, task, 1000, PROSE, onText))
   if (!text.trim()) throw new Error("The model returned no text.")
   story.text = `${story.text}\n\n${text}`.trim()
   return text // editor ho pripise do posledni kapitoly
+}
+
+// tri ruzne navrhy dalsiho deje; vybrany jde do continueStory jako idea
+export async function suggestIdeas(story) {
+  if (!story.text.trim()) throw new Error("Ideas build on the story so far. Start it with Continue.")
+  const ideas = lines(await ask(story, SUGGEST, 400, IDEAS)).replace(/\*\*/g, "").split("\n").map(l => l.match(/^\s*\d+[.)]\s*(.+)/)?.[1].trim()).filter(Boolean)
+  if (!ideas.length) throw new Error("The model returned no ideas.")
+  return ideas
+}
+
+// navrh osnovy celeho pribehu jen ze zanru a nametu
+export async function suggestOutline(story, onText) {
+  if (!story.premise.trim()) throw new Error("First write the premise: what the story should be about.")
+  const outline = lines(await chat([{ role: "system", content: WRITER }, { role: "user", content: message({ genre: story.genre, premise: story.premise }, "", OUTLINE) }], 1500, IDEAS, onText))
+  if (!outline.trim()) throw new Error("The model returned no outline.")
+  return outline
+}
+
+// prepise kus pribehu (from–to) podle pokynu; model vidi pribeh pred nim, mezery a radky okolo kusu zustanou
+export async function rewritePassage(story, from, to, instruction, onText) {
+  const [, lead, passage, trail] = story.text.slice(from, to).match(/^(\s*)([\s\S]*?)(\s*)$/)
+  if (!passage) throw new Error("Select the passage to rewrite first.")
+  const max = Math.max(600, Math.ceil(await tokens(passage) * 1.3)) // zhruba stejne dlouhy jako puvodni kus
+  const text = sentences(await ask({ ...story, text: story.text.slice(0, from) }, rewrite(passage, instruction), max, REWRITE, onText))
+  if (!text.trim()) throw new Error("The model returned no text.")
+  return lead + text.trim() + trail
 }
