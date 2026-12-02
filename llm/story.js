@@ -89,4 +89,5 @@ export async function continueStory(story, onPlan, onText) {
   if (cut) text = text.match(/[\s\S]*[.!?…]["”’*)]*(?=\s|$)/)?.[0] ?? text // useknutou odpoved zkrati na posledni celou vetu
   if (!text.trim()) throw new Error("The model returned no text.")
   story.text = `${story.text}\n\n${text}`.trim()
+  return text // editor ho pripise do posledni kapitoly
 }

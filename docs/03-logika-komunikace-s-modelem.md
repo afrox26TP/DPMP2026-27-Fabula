@@ -1,6 +1,6 @@
 # Logika komunikace s modelem
 
-`llm/kobold.js` = klient KoboldCpp, `llm/story.js` = logika, zkouska `node demo.js`. Cisty JS bez UI, pozdeji to pouzije frontend.
+`llm/kobold.js` = klient KoboldCpp, `llm/story.js` = logika, zkouska `node demo.js`. Cisty JS bez UI; pouziva ho editor ve frontendu, ktery s KoboldCpp mluvi pres branu backendu `/api/llm`.
 
 - **Komunikace** – `/v1/chat/completions` (streamovany chat; sablonu chatu doplni server podle modelu, prompty jsou tak pro vsechny modely stejne), `/api/extra/tokencount` (pocet tokenu podle tokenizeru modelu), `/api/extra/true_max_context_length` (skutecna velikost kontextu) [1].
 - **Prompty** – anglicky. System: romanopisec pro dospele + pravidla (sceny ne shrnuti, pomale tempo, zive postavy, rytmus, zadna klise, jen text pribehu); pamet pise druhy system (editor). Pak zanr, namet, osnova, pamet, konec pribehu a ukol. Ukol je posledni, takze plan i text maji stejny zacatek a server ho zpracuje jen jednou (pro text pak uz jen asi 200 tokenu, pokud se pribeh nezkracuje). Samplery: proza temp 0,8 / min_p 0,05 [2] / DRY [3] pres cely kontext, ktere tresta az opakovani delsi nez 4 tokeny za sebou, plan 0,8 / 0,1, pamet 0,4 / 0,1. Co neposilam, nechava KoboldCpp na vychozich hodnotach (top_p 0,9, top_k 100) [4].
@@ -15,7 +15,7 @@ Gemma 4 31B. Nastaveni ze `start.bat` (kontext 16 384) bezelo naposled 27. 11. 2
 - **Dlouhy pribeh** – 6 kroku za 170 s (28 s na krok i s planem a doplnovanim pameti), 15 661 → 31 285 znaku. Zacatek uz model nevidi, pamet pokryva 24 000 znaku (307 slov), v kontextu bylo nejvys 6 961 z 8 192 tokenu (prompt 6 308 + odpoved 653; nejvetsi prompt 6 318 mel odpoved 598), 30–37 tok/s.
 - **Zkracovani** – s osnovou 9 700 znaku napocital tokenizer 8 305 (plan) a 8 337 tokenu (text) a prompt se nevesel. Text pribehu se zkratil z 24 000 na 21 600 znaku pro plan a na 17 496 pro text (pak 6 911 tokenu, server k tomu prida 17 tokenu sablony chatu), v kontextu bylo nejvys 7 922 z 8 192 (prompt planu 7 784 + odpoved 138).
 - **DRY** – bez DRY nebylo ve 4 167 slovech zadne slovo mimo slovnik (s DRY byla 4 v 8 115 slovech, pocitam i behy z 18. a 19. 11.), ale kratke fraze se opakovaly casteji (16,5 proti 10 na 1 000 slov). Na miste tri rozbitych slov jsem nechal model pokracovat znovu: jedno zmizelo bez DRY i s mirnejsim DRY (`dry_allowed_length: 4`), dve dela model sam. Nechavam proto mirnejsi DRY; dlouhy beh s nim jeste nemam a ve dvou krocich se jedno rozbite slovo objevilo i tak.
-- **Omezeni** – pamet je ztratova (po 30 000 znacich z prvni tretiny drzi jen hlavni linii), tempo je porad rychle (kazdy plan ma 2–3 odhaleni, jina verze promptu planu to nezmenila) a upravu uz shrnuteho textu pamet zatim neresi (vynulovani z dok. 02 prijde s editorem).
+- **Omezeni** – pamet je ztratova (po 30 000 znacich z prvni tretiny drzi jen hlavni linii), tempo je porad rychle (kazdy plan ma 2–3 odhaleni, jina verze promptu planu to nezmenila) a po uprave uz shrnuteho textu ji editor vynuluje, takze se pri dalsim pokracovani spocita znovu cela (dok. 02; jedno volani modelu na kazdych 6 000 znaku).
 
 Ukazka z dlouheho pribehu, plan jednoho kroku a kus pameti:
 

@@ -1,11 +1,12 @@
 // klient KoboldCpp – jedine misto, ktere mluvi se serverem
 
-const SERVER = "http://127.0.0.1:5001"
+// v prohlizeci jde vse pres branu backendu (docs/02), z node (demo.js) primo na KoboldCpp
+const SERVER = globalThis.document ? "/api/llm" : "http://127.0.0.1:5001"
 
 // GET, nebo POST kdyz je body. vrati JSON, u streamu telo odpovedi
 async function call(path, body) {
   const res = await fetch(SERVER + path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new Error(`KoboldCpp is not running at ${SERVER}. Start it with start.bat.`) })
-  if (!res.ok) throw new Error(`KoboldCpp ${path} returned ${res.status}`)
+  if (!res.ok) throw new Error(res.status == 502 ? "KoboldCpp is not running. Start it with start.bat." : `KoboldCpp ${path} returned ${res.status}`) // 502 = brana se ke KoboldCpp nedovolala
   return body?.stream ? res.body : res.json()
 }
 

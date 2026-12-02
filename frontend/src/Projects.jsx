@@ -1,4 +1,4 @@
-// prehled projektu: seznam podle posledni zmeny, zalozeni a smazani projektu
+// prehled projektu: seznam podle posledni zmeny, zalozeni, otevreni a smazani projektu
 import { useEffect, useState } from "react"
 import { api } from "./api.js"
 
@@ -15,10 +15,9 @@ export default function Projects() {
   async function create(e) {
     e.preventDefault()
     try {
-      await api("POST", "/projects", { name })
-      setName("")
-      setError("")
-      load()
+      const project = await api("POST", "/projects", { name })
+      await api("POST", `/projects/${project.id}/chapters`, {}) // prvni kapitola, do ktere se pise
+      location.hash = `project/${project.id}` // rovnou otevre editor
     } catch (err) {
       setError(err.message)
     }
@@ -41,7 +40,7 @@ export default function Projects() {
       <ul className="projects">
         {projects?.map(p => (
           <li key={p.id}>
-            <b>{p.name}</b>
+            <a href={`#project/${p.id}`}>{p.name}</a>
             <span className="muted">{p.genre}</span>
             <span className="muted">{when(p.updated_at)}</span>
             <button onClick={() => remove(p)}>Delete</button>
