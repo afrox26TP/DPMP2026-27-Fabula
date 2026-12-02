@@ -1,7 +1,13 @@
-/* svetly nebo tmavy rezim podle nastaveni systemu */
+/* svetly nebo tmavy rezim podle systemu, volba v uctu ho prepise (main.jsx) */
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
 body { margin: 0 auto; max-width: 70rem; padding: 1rem; }
 .login { display: grid; gap: .5rem; max-width: 20rem; margin: 15vh auto; }
 .error { color: light-dark(#b00, #f66); }
 header { display: flex; align-items: center; gap: 1rem; }
 header h1 { margin-right: auto; }
+.stack { display: grid; gap: .5rem; max-width: 24rem; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.muted { opacity: .7; }
+.projects { list-style: none; padding: 0; }
+.projects li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem 0; border-bottom: 1px solid #8884; }
+.projects b { flex: 1; }
