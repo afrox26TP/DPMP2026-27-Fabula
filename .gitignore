@@ -4,3 +4,6 @@ data/
 stories/
 mereni/
 __pycache__/
+node_modules/
+dist/
+package-lock.json

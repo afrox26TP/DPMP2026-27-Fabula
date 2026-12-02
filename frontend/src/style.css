@@ -1,0 +1,7 @@
+/* svetly nebo tmavy rezim podle nastaveni systemu */
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 70rem; padding: 1rem; }
+.login { display: grid; gap: .5rem; max-width: 20rem; margin: 15vh auto; }
+.error { color: light-dark(#b00, #f66); }
+header { display: flex; align-items: center; gap: 1rem; }
+header h1 { margin-right: auto; }

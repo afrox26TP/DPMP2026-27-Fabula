@@ -3,6 +3,7 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 import auth
 import chapters
@@ -10,7 +11,7 @@ import codex
 import gateway
 import projects
 import styles
-from db import init
+from db import HERE, init
 
 init()
 app = FastAPI(title="Fabula")
@@ -21,6 +22,9 @@ app.include_router(projects.router)
 app.include_router(chapters.router)
 app.include_router(codex.router)
 app.include_router(gateway.router)
+DIST = HERE.parent / "frontend" / "dist"  # sestaveny frontend (npm run build), bez nej bezi jen API
+if DIST.is_dir():
+    app.mount("/", StaticFiles(directory=DIST, html=True))  # az za routery, jinak by zakryl /api
 
 
 @app.middleware("http")  # plati pro vsechny cesty vcetne /docs, takze ji cizi stranka nevlozi ani do ramce
