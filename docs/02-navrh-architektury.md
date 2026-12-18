@@ -86,7 +86,7 @@ erDiagram
     }
 ```
 
-Rukopis = kapitoly za sebou podle `position` (nova kapitola bez `position` jde na konec, `PUT` bez ni poradi nemeni, ostatni kapitoly backend neposouva, precislovani posle frontend); pro model se jejich texty spoji do jednoho (mezi nimi prazdny radek, bez nazvu) a novy text se pripise do posledni kapitoly. Pamet patri projektu; kdyz se zmeni text pred `memory_up_to`, frontend ji vynuluje a spocita znovu. Styl (popis + ukazky) a kartoteka (postavy, mista, predmety) se budou vkladat do promptu. Smazani uzivatele nebo projektu smaze i jeho data (`ON DELETE CASCADE`), smazani stylu jen vynuluje `projects.style_id` (`ON DELETE SET NULL`). SQLite cizi klice hlida jen s `PRAGMA foreign_keys = ON`, backend ho proto zapne na kazdem spojeni [3].
+Rukopis = kapitoly za sebou podle `position` (nova kapitola bez `position` jde na konec, `PUT` bez ni poradi nemeni, ostatni kapitoly backend neposouva, precislovani posle frontend); pro model se jejich texty spoji do jednoho (mezi nimi prazdny radek, bez nazvu) a novy text se pripise do posledni kapitoly. Pamet patri projektu; kdyz se zmeni text pred `memory_up_to`, frontend ji vynuluje a spocita znovu. Z kartoteky (postavy, mista, predmety) jdou do promptu zaznamy se zaskrtnutym `in_context`, styl (popis + ukazky) se bude vkladat pozdeji. Import TXT a Markdownu dela frontend: ze souboru zalozi projekt a kapitoly pres stejne API (v Markdownu je `# ` nazev a kazdy `## ` zacina kapitolu, jako v exportu; TXT je jedna kapitola). Smazani uzivatele nebo projektu smaze i jeho data (`ON DELETE CASCADE`), smazani stylu jen vynuluje `projects.style_id` (`ON DELETE SET NULL`). SQLite cizi klice hlida jen s `PRAGMA foreign_keys = ON`, backend ho proto zapne na kazdem spojeni [3].
 
 ## REST API
 
