@@ -1,6 +1,6 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { continueStory, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
+import { continueStory, describeEntry, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
 import { api } from "./api.js"
 import Codex from "./Codex.jsx"
 
@@ -97,7 +97,8 @@ export default function Editor({ id }) {
     setCurrent(chapters[i ? i - 1 : 1]?.id) // predchozi kapitola, u prvni ta dalsi
   }
 
-  const toStory = () => ({ ...project, text: join(chapters), memoryUpTo: project.memory_up_to }) // story.js pise memoryUpTo
+  // story.js pise memoryUpTo; z kartoteky dostane model jen zaskrtnute zaznamy
+  const toStory = () => ({ ...project, text: join(chapters), memoryUpTo: project.memory_up_to, codex: codex.filter(e => e.in_context) })
   const show = (id, text) => setChapters(list => list.map(c => (c.id == id ? { ...c, text } : c))) // prubezny text od modelu
 
   // spusti nastroj modelu; pri chybe se rozepsany text a osnova vrati
@@ -106,6 +107,7 @@ export default function Editor({ id }) {
     setError("")
     try {
       await job()
+      return true
     } catch (e) {
       setChapters(chapters)
       setProject(p => ({ ...p, outline: project.outline }))
@@ -134,6 +136,13 @@ export default function Editor({ id }) {
 
   const suggest = () => run("Thinking up ideas", async () => setIdeas(await suggestIdeas(toStory())))
   const summarize = () => undoable("Summarizing", async () => edit({ summary: await summarizeChapter(chapter.text) }))
+
+  // novy zaznam kartoteky s popisem od modelu
+  const describe = (kind, name) => run("Describing", async () => {
+    const entry = await api("POST", `/projects/${id}/codex`, { kind, name, description: await describeEntry(toStory(), kind, name) })
+    saved.current["codex" + entry.id] = JSON.stringify(entry)
+    setCodex(list => [...list, entry])
+  })
 
   const makeOutline = () => undoable("Outlining", async () => {
     let streamed = ""
@@ -173,7 +182,7 @@ export default function Editor({ id }) {
         {field("outline", "Outline", 8)}
         <button onClick={makeOutline}>Suggest outline</button>
         {field("memory", `Story memory, covers ${project.memory_up_to} of ${join(chapters).length} characters`, 8)}
-        <Codex projectId={id} codex={codex} setCodex={setCodex} saved={saved} setError={setError} />
+        <Codex projectId={id} codex={codex} setCodex={setCodex} saved={saved} setError={setError} describe={describe} />
       </fieldset>
       <section>
         <fieldset className="row" disabled={!!busy}>

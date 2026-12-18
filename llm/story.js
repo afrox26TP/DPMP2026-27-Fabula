@@ -32,6 +32,7 @@ Keep the notes under 400 words. Output only the notes.`
 const SUMMARY = "Summarize this chapter for the writer's chapter overview: 3–5 sentences on what happens, who is involved and how it ends. Plain prose, past tense. Output only the summary."
 const OUTLINE = "Create an outline for this story: a numbered list of chapters or scenes, each with 1–3 sentences on what happens. Output only the outline as plain text without Markdown."
 const SUGGEST = `Suggest 3 clearly different ideas for what could happen next, directly after the story's last line. Each is 1–2 sentences about one concrete development – a complication, a revelation, a decision, a new person or place – that builds on what has been established, doesn't repeat anything that already happened, and is small enough to be told slowly in about ${WORDS} words. Make one of them surprising. Output only a numbered list (1., 2., 3.).`
+const entry = (kind, name) => `Write a codex entry for the ${kind} "${name}": 2–4 sentences on who or what it is, how it looks, what it wants or does in the story and how it relates to the others. Use what the story establishes; if it says little or nothing, invent details that fit it. Output only the description.`
 const rewrite = (passage, instruction) => `Passage to rewrite (${passage.split(/\s+/).length} words):
 """
 ${passage}
@@ -66,11 +67,12 @@ async function updateMemory(story) {
   }
 }
 
-// zprava pro model: zanr, namet, osnova, pamet, konec pribehu (part) a nakonec ukol
+// zprava pro model: zanr, namet, osnova, vybrane zaznamy kartoteky, pamet, konec pribehu (part) a nakonec ukol
 const message = (story, part, task) => [
   story.genre && `Genre: ${story.genre}`,
   story.premise && `Premise: ${story.premise}`,
   story.outline && `Outline (a rough guide to the overall direction, not a checklist – the story moves through it slowly):\n${story.outline}`,
+  story.codex?.length && `Codex (characters, places and items to keep consistent):\n${story.codex.map(e => `- ${e.name} (${e.kind})${e.description && `: ${e.description}`}`).join("\n")}`,
   story.memory && `Story memory (notes on the characters and what has happened so far):\n${story.memory}`,
   part && `Story so far${part.length < story.text.length ? " (its beginning is cut off here – the story memory covers it)" : ""}:\n"""\n${part}\n"""`,
   task,
@@ -83,7 +85,7 @@ async function ask(story, task, maxTokens, samplers, onText) {
   let part = story.text.slice(-WINDOW)
   while (await tokens(WRITER + message(story, part, task)) > room) {
     const drop = Math.min(Math.ceil(part.length / 10), part.length - fresh) // ubere 10 % od zacatku
-    if (!(drop >= 1)) throw new Error("The premise, outline, memory and the part of the story the memory does not cover yet do not fit the model's context.")
+    if (!(drop >= 1)) throw new Error("The premise, outline, codex entries, memory and the part of the story the memory does not cover yet do not fit the model's context.")
     part = part.slice(drop)
   }
   return chat([{ role: "system", content: WRITER }, { role: "user", content: message(story, part, task) }], maxTokens, samplers, onText)
@@ -119,6 +121,13 @@ export async function suggestOutline(story, onText) {
   const outline = lines(await chat([{ role: "system", content: WRITER }, { role: "user", content: message({ genre: story.genre, premise: story.premise }, "", OUTLINE) }], 1500, IDEAS, onText))
   if (!outline.trim()) throw new Error("The model returned no outline.")
   return outline
+}
+
+// popis zaznamu kartoteky podle pribehu, co pribeh neuvadi, model domysli
+export async function describeEntry(story, kind, name) {
+  const description = sentences(await ask(story, entry(kind, name), 300, IDEAS))
+  if (!description.trim()) throw new Error("The model returned no description.")
+  return description.trim()
 }
 
 // shrnuti jedne kapitoly do prehledu kapitol; kapitola se musi vejit do kontextu cela

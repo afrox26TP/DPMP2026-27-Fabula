@@ -5,13 +5,14 @@ import { api } from "./api.js"
 const KINDS = { character: "Character", place: "Place", item: "Item" }
 const kinds = Object.entries(KINDS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)
 
-export default function Codex({ projectId, codex, setCodex, saved, setError }) {
+export default function Codex({ projectId, codex, setCodex, saved, setError, describe }) {
   const [kind, setKind] = useState("character")
   const [name, setName] = useState("")
   const update = (entry, changes) => setCodex(codex.map(e => (e == entry ? { ...e, ...changes } : e))) // ulozi autosave editoru
 
   async function add(e) {
     e.preventDefault()
+    if (e.nativeEvent.submitter.value == "ai") return (await describe(kind, name)) && setName("") // popis napise model
     const entry = await api("POST", `/projects/${projectId}/codex`, { kind, name }).catch(e => setError(e.message))
     if (!entry) return
     saved.current["codex" + entry.id] = JSON.stringify(entry)
@@ -44,6 +45,7 @@ export default function Codex({ projectId, codex, setCodex, saved, setError }) {
         <select value={kind} onChange={e => setKind(e.target.value)}>{kinds}</select>
         <input placeholder="New entry name" required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
         <button>Add</button>
+        <button value="ai" title="The AI writes the description from the story">Add with AI</button>
       </form>
     </details>
   )
