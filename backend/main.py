@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 import auth
 import chapters
 import codex
+import export
 import gateway
 import projects
 import styles
@@ -21,6 +22,7 @@ app.include_router(styles.router)
 app.include_router(projects.router)
 app.include_router(chapters.router)
 app.include_router(codex.router)
+app.include_router(export.router)
 app.include_router(gateway.router)
 DIST = HERE.parent / "frontend" / "dist"  # sestaveny frontend (npm run build), bez nej bezi jen API
 if DIST.is_dir():

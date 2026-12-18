@@ -160,6 +160,11 @@ export default function Editor({ id }) {
     edit({ text: put(text) }) // prepis uz shrnuteho textu vynuluje pamet
   })
 
+  // stahne rukopis z backendu (docx nebo md); rozepsane zmeny se nejdriv ulozi
+  async function download(format) {
+    if (await flush.current()) location.href = `/api/projects/${id}/export.${format}`
+  }
+
   function revert() {
     setProject(undo.project)
     setChapters(undo.chapters)
@@ -183,6 +188,10 @@ export default function Editor({ id }) {
         <button onClick={makeOutline}>Suggest outline</button>
         {field("memory", `Story memory, covers ${project.memory_up_to} of ${join(chapters).length} characters`, 8)}
         <Codex projectId={id} codex={codex} setCodex={setCodex} saved={saved} setError={setError} describe={describe} />
+        <div className="row">
+          <button onClick={() => download("docx")}>Export DOCX</button>
+          <button onClick={() => download("md")}>Export Markdown</button>
+        </div>
       </fieldset>
       <section>
         <fieldset className="row" disabled={!!busy}>

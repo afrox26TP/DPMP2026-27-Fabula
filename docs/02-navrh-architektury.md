@@ -103,6 +103,7 @@ JSON, pole jako sloupce v diagramu (bez `password_hash`). Bez prihlaseni `401`, 
 | GET `/api/projects`, `/api/styles`, `/api/projects/{id}/chapters`, `/api/projects/{id}/codex` | seznam vlastnich zaznamu | pole zaznamu |
 | POST na stejne cesty | zalozi zaznam | `201` + zaznam |
 | GET, PUT, DELETE `/api/projects/{id}`, `/api/styles/{id}`, `/api/chapters/{id}`, `/api/codex/{id}` | nacte, nahradi (posila se cely zaznam), smaze | zaznam, po smazani `204` |
+| GET `/api/projects/{id}/export.md`, `/api/projects/{id}/export.docx` | rukopis ke stazeni: nazev projektu a kapitoly podle `position`, v DOCX kazda od nove stranky | soubor Markdown nebo Word |
 | POST `/api/llm/v1/chat/completions`, POST `/api/llm/api/extra/tokencount`, GET `/api/llm/api/extra/true_max_context_length` | preposle na KoboldCpp, jine cesty `404` | odpoved KoboldCpp, chat jako stream, `502` kdyz KoboldCpp nebezi |
 
 Priklad: `PUT /api/chapters/7` s telem `{"position": 2, "title": "Boure", "text": "…", "summary": "…"}` vrati `200` a `{"id": 7, "project_id": 3, "position": 2, "title": "Boure", "text": "…", "summary": "…"}`.
