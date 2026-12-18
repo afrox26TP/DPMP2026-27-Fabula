@@ -1,10 +1,27 @@
-/* svetly nebo tmavy rezim podle systemu, volba v uctu ho prepise (main.jsx) */
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 0 auto; max-width: 70rem; padding: 1rem; }
+/* barvy pro svetly i tmavy rezim: light-dark() se ridi systemem, volba v uctu ho prepise (main.jsx) */
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  --bg: light-dark(#faf8f4, #1c1b19);
+  --text: light-dark(#222, #e8e4dc);
+  --field: light-dark(#fff, #262522);
+  --button: light-dark(#ece7dd, #34322d);
+  --line: light-dark(#8c8577, #7d786e); /* okraj poli, proti pozadi aspon 3:1 */
+  --accent: light-dark(#8a4b14, #e3a669);
+}
+body { margin: 0 auto; max-width: 70rem; padding: 1rem; background: var(--bg); color: var(--text); }
+a { color: var(--accent); }
+input, textarea, select, button { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--line); border-radius: .4rem; padding: .4rem .6rem; box-sizing: border-box; max-width: 100%; }
+textarea { resize: vertical; }
+button { background: var(--button); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+:is(input, textarea, select, button):disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .login { display: grid; gap: .5rem; max-width: 20rem; margin: 15vh auto; }
 .error { color: light-dark(#b00, #f66); }
-header { display: flex; align-items: center; gap: 1rem; }
-header h1 { margin-right: auto; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: 1rem; border-bottom: 1px solid #8884; }
+header h1 { margin: .5rem auto .5rem 0; font-size: 1.5rem; }
+header a { text-decoration: none; }
 .stack { display: grid; gap: .5rem; max-width: 24rem; }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; }
 .muted { opacity: .7; }
@@ -14,9 +31,16 @@ header h1 { margin-right: auto; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 label { display: grid; gap: .25rem; }
 .editor { display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; gap: 1.5rem; align-items: start; }
+.editor .stack { max-width: none; }
 .editor section { display: grid; gap: .5rem; }
 .editor .row input { flex: 1; }
 .idea { text-align: left; }
-.text { width: 100%; box-sizing: border-box; height: 65vh; resize: vertical; padding: .75rem; font: 1.1rem/1.6 Georgia, serif; }
+.text { width: 100%; height: 65vh; padding: .75rem; font: 1.1rem/1.6 Georgia, serif; }
 .plan { white-space: pre-wrap; }
-@media (max-width: 50rem) { .editor { grid-template-columns: 1fr; } }
+/* uzka obrazovka: jeden sloupec, text kapitoly nahore a pole pribehu pod nim */
+@media (max-width: 50rem) {
+  body { padding: .75rem; }
+  .editor { grid-template-columns: 1fr; }
+  .editor section { order: -1; }
+  .text { height: 50vh; }
+}
