@@ -29,6 +29,7 @@ Facts: places, objects, rules, secrets and promises that may matter later.
 Events: one line per important event, in order. Keep all earlier events (condense the oldest if needed) and add the new ones.
 Now: where things stand at the end – who is where, what is unresolved, what is about to happen.
 Keep the notes under 400 words. Output only the notes.`
+const SUMMARY = "Summarize this chapter for the writer's chapter overview: 3–5 sentences on what happens, who is involved and how it ends. Plain prose, past tense. Output only the summary."
 const OUTLINE = "Create an outline for this story: a numbered list of chapters or scenes, each with 1–3 sentences on what happens. Output only the outline as plain text without Markdown."
 const SUGGEST = `Suggest 3 clearly different ideas for what could happen next, directly after the story's last line. Each is 1–2 sentences about one concrete development – a complication, a revelation, a decision, a new person or place – that builds on what has been established, doesn't repeat anything that already happened, and is small enough to be told slowly in about ${WORDS} words. Make one of them surprising. Output only a numbered list (1., 2., 3.).`
 const rewrite = (passage, instruction) => `Passage to rewrite (${passage.split(/\s+/).length} words):
@@ -118,6 +119,16 @@ export async function suggestOutline(story, onText) {
   const outline = lines(await chat([{ role: "system", content: WRITER }, { role: "user", content: message({ genre: story.genre, premise: story.premise }, "", OUTLINE) }], 1500, IDEAS, onText))
   if (!outline.trim()) throw new Error("The model returned no outline.")
   return outline
+}
+
+// shrnuti jedne kapitoly do prehledu kapitol; kapitola se musi vejit do kontextu cela
+export async function summarizeChapter(text) {
+  if (!text.trim()) throw new Error("The chapter is empty.")
+  const content = `Chapter:\n"""\n${text.trim()}\n"""\n\n${SUMMARY}`
+  if (await tokens(EDITOR + content) > await contextSize() - 300 - TEMPLATE) throw new Error("The chapter is too long to summarize at once. Split it first.")
+  const summary = sentences(await chat([{ role: "system", content: EDITOR }, { role: "user", content }], 300, EXACT))
+  if (!summary.trim()) throw new Error("The model returned no summary.")
+  return summary.trim()
 }
 
 // prepise kus pribehu (from–to) podle pokynu; model vidi pribeh pred nim, mezery a radky okolo kusu zustanou

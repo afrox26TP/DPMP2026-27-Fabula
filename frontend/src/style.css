@@ -33,7 +33,7 @@ label { display: grid; gap: .25rem; }
 .editor { display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; gap: 1.5rem; align-items: start; }
 .editor .stack { max-width: none; }
 .editor section { display: grid; gap: .5rem; }
-.editor .row input { flex: 1; }
+.editor .row :is(input, textarea) { flex: 1; }
 .idea { text-align: left; }
 .text { width: 100%; height: 65vh; padding: .75rem; font: 1.1rem/1.6 Georgia, serif; }
 .plan { white-space: pre-wrap; }

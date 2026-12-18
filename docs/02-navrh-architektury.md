@@ -67,6 +67,7 @@ erDiagram
         INTEGER position "poradi v rukopisu"
         TEXT title
         TEXT text
+        TEXT summary "shrnuti kapitoly (AI nebo rucne)"
     }
     styles {
         INTEGER id PK
@@ -103,7 +104,7 @@ JSON, pole jako sloupce v diagramu (bez `password_hash`). Bez prihlaseni `401`, 
 | GET, PUT, DELETE `/api/projects/{id}`, `/api/styles/{id}`, `/api/chapters/{id}`, `/api/codex/{id}` | nacte, nahradi (posila se cely zaznam), smaze | zaznam, po smazani `204` |
 | POST `/api/llm/v1/chat/completions`, POST `/api/llm/api/extra/tokencount`, GET `/api/llm/api/extra/true_max_context_length` | preposle na KoboldCpp, jine cesty `404` | odpoved KoboldCpp, chat jako stream, `502` kdyz KoboldCpp nebezi |
 
-Priklad: `PUT /api/chapters/7` s telem `{"position": 2, "title": "Boure", "text": "…"}` vrati `200` a `{"id": 7, "project_id": 3, "position": 2, "title": "Boure", "text": "…"}`.
+Priklad: `PUT /api/chapters/7` s telem `{"position": 2, "title": "Boure", "text": "…", "summary": "…"}` vrati `200` a `{"id": 7, "project_id": 3, "position": 2, "title": "Boure", "text": "…", "summary": "…"}`.
 
 Heslo musi mit aspon 15 znaku, kratsi je bez dvoufaktoroveho overeni slabe [5]. Backend prijme jen hlavicku `Host` `127.0.0.1` nebo `localhost` (jinak `400` s textem `Invalid host header`, obrana proti DNS rebindingu). Cookie se `SameSite` prohlizec posle i ze stranky na jinem portu localhostu, protoze do pojmu *site* se port nepocita [6]; backend proto odpovi `403` na kazdy pozadavek, jehoz hlavicka `Sec-Fetch-Site` neni `same-origin` (vlastni stranka) ani `none` (adresa zadana rucne nebo ze zalozky) [7, 8]. Plati to i pro dokumentaci API na `/docs`, kterou by jinak cizi stranka mohla vlozit do neviditelneho ramce a podstrcit uzivateli kliknuti treba na smazani uctu, a take pro odkazy na Fabulu z jinych stranek. Hlavicku prohlizec posila i po HTTP, protoze adresy localhostu bere jako duveryhodne [7]. Pozadavek bez ni backend pusti: chybi u curlu a testu, ale i ve starsich verzich prohlizecu (Safari ji posila az od verze 16.4 z brezna 2023), pro ktere [7] vyzaduje jeste kontrolu hlavicky `Origin`; Fabula ji vynechava, protoze pocita s aktualnim prohlizecem.
 

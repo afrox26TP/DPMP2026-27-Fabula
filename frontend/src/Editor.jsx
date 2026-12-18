@@ -1,6 +1,6 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { continueStory, rewritePassage, suggestIdeas, suggestOutline } from "../../llm/story.js"
+import { continueStory, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
 import { api } from "./api.js"
 
 const join = chapters => chapters.map(c => c.text).join("\n\n") // pro model jsou kapitoly jeden text (docs/02)
@@ -129,6 +129,7 @@ export default function Editor({ id }) {
   })
 
   const suggest = () => run("Thinking up ideas", async () => setIdeas(await suggestIdeas(toStory())))
+  const summarize = () => undoable("Summarizing", async () => edit({ summary: await summarizeChapter(chapter.text) }))
 
   const makeOutline = () => undoable("Outlining", async () => {
     let streamed = ""
@@ -183,6 +184,10 @@ export default function Editor({ id }) {
             <button onClick={remove}>Delete</button>
           </>}
         </fieldset>
+        {chapter && <fieldset className="row" disabled={!!busy}>
+          <textarea rows={2} placeholder="Chapter summary" value={chapter.summary ?? ""} onChange={e => edit({ summary: e.target.value })} />
+          <button onClick={summarize}>Summarize</button>
+        </fieldset>}
         {chapter && <textarea ref={area} className="text" readOnly={!!busy} value={chapter.text} onChange={e => edit({ text: e.target.value })} />}
         <fieldset className="row" disabled={!!busy || !chapter}>
           <button onClick={() => write()}>Continue</button>

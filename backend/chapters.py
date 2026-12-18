@@ -14,6 +14,7 @@ class Chapter(BaseModel):
     position: int | None = Field(None, ge=1, le=2**63 - 1)  # POST bez position = na konec, PUT bez ni = beze zmeny
     title: str = ""
     text: str = ""
+    summary: str = ""
 
 
 def own_chapter(db, chapter_id, user):
@@ -39,9 +40,9 @@ def list_chapters(project_id: Id, user=Depends(current_user), db=Depends(get_db)
 @router.post("/projects/{project_id}/chapters", status_code=201)
 def create_chapter(project_id: Id, body: Chapter, user=Depends(current_user), db=Depends(get_db)):
     own_project(db, project_id, user)
-    chapter_id = db.execute("INSERT INTO chapters (project_id, position, title, text)"
-                            " SELECT ?, coalesce(?, max(position) + 1, 1), ?, ? FROM chapters WHERE project_id = ?",
-                            (project_id, body.position, body.title, body.text, project_id)).lastrowid
+    chapter_id = db.execute("INSERT INTO chapters (project_id, position, title, text, summary)"
+                            " SELECT ?, coalesce(?, max(position) + 1, 1), ?, ?, ? FROM chapters WHERE project_id = ?",
+                            (project_id, body.position, body.title, body.text, body.summary, project_id)).lastrowid
     touch(db, project_id)
     return own_chapter(db, chapter_id, user)
 
@@ -54,8 +55,8 @@ def get_chapter(chapter_id: Id, user=Depends(current_user), db=Depends(get_db)):
 @router.put("/chapters/{chapter_id}")
 def update_chapter(chapter_id: Id, body: Chapter, user=Depends(current_user), db=Depends(get_db)):
     chapter = own_chapter(db, chapter_id, user)
-    db.execute("UPDATE chapters SET position = coalesce(?, position), title = ?, text = ? WHERE id = ? AND project_id = ?",
-               (body.position, body.title, body.text, chapter_id, chapter["project_id"]))
+    db.execute("UPDATE chapters SET position = coalesce(?, position), title = ?, text = ?, summary = ? WHERE id = ? AND project_id = ?",
+               (body.position, body.title, body.text, body.summary, chapter_id, chapter["project_id"]))
     touch(db, chapter["project_id"])
     return own_chapter(db, chapter_id, user)
 
