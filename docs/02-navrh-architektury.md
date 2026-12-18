@@ -82,6 +82,7 @@ erDiagram
         TEXT kind "character, place nebo item"
         TEXT name
         TEXT description
+        INTEGER in_context "1 = vklada se do promptu"
     }
 ```
 

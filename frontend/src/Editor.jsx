@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from "react"
 import { continueStory, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
 import { api } from "./api.js"
+import Codex from "./Codex.jsx"
 
 const join = chapters => chapters.map(c => c.text).join("\n\n") // pro model jsou kapitoly jeden text (docs/02)
 
 export default function Editor({ id }) {
   const [project, setProject] = useState()
   const [chapters, setChapters] = useState([])
+  const [codex, setCodex] = useState([])
   const [current, setCurrent] = useState() // id otevrene kapitoly
   const [busy, setBusy] = useState("") // co prave dela model, editor je mezitim jen ke cteni
   const [plan, setPlan] = useState("")
@@ -20,10 +22,12 @@ export default function Editor({ id }) {
   const area = useRef()
 
   useEffect(() => {
-    Promise.all([api("GET", `/projects/${id}`), api("GET", `/projects/${id}/chapters`)]).then(([p, list]) => {
-      saved.current = Object.fromEntries([["project", JSON.stringify(p)], ...list.map(c => [c.id, JSON.stringify(c)])])
+    Promise.all(["", "/chapters", "/codex"].map(path => api("GET", `/projects/${id}${path}`))).then(([p, list, entries]) => {
+      saved.current = Object.fromEntries([["project", JSON.stringify(p)], ...list.map(c => [c.id, JSON.stringify(c)]),
+        ...entries.map(e => ["codex" + e.id, JSON.stringify(e)])])
       setProject(p)
       setChapters(list)
+      setCodex(entries)
       setCurrent(list[0]?.id)
     }, e => setError(e.message))
     return () => flush.current?.()
@@ -38,11 +42,11 @@ export default function Editor({ id }) {
       saved.current[key] = json
       return api("PUT", path, body)
     }
-    flush.current = () => Promise.all([put("project", `/projects/${id}`, project), ...chapters.map(c => put(c.id, `/chapters/${c.id}`, c))])
-      .catch(e => setError(`Not saved: ${e.message}`))
+    flush.current = () => Promise.all([put("project", `/projects/${id}`, project), ...chapters.map(c => put(c.id, `/chapters/${c.id}`, c)),
+      ...codex.map(e => put("codex" + e.id, `/codex/${e.id}`, e))]).catch(e => setError(`Not saved: ${e.message}`))
     const timer = setTimeout(flush.current, 1000)
     return () => clearTimeout(timer)
-  }, [project, chapters])
+  }, [project, chapters, codex])
 
   // kdyz model pise pokracovani, je videt konec textu
   useEffect(() => { if (busy == "Writing" && area.current) area.current.scrollTop = area.current.scrollHeight }, [busy, chapters])
@@ -169,6 +173,7 @@ export default function Editor({ id }) {
         {field("outline", "Outline", 8)}
         <button onClick={makeOutline}>Suggest outline</button>
         {field("memory", `Story memory, covers ${project.memory_up_to} of ${join(chapters).length} characters`, 8)}
+        <Codex projectId={id} codex={codex} setCodex={setCodex} saved={saved} setError={setError} />
       </fieldset>
       <section>
         <fieldset className="row" disabled={!!busy}>

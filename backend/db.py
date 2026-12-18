@@ -21,7 +21,8 @@ def init():
     db = connect()
     db.executescript((HERE / "schema.sql").read_text(encoding="utf-8"))
     # sloupce pridane pozdeji: CREATE TABLE IF NOT EXISTS je do starsi databaze neprida
-    for table, column, kind in [("chapters", "summary", "TEXT NOT NULL DEFAULT ''")]:
+    for table, column, kind in [("chapters", "summary", "TEXT NOT NULL DEFAULT ''"),
+                                ("codex", "in_context", "INTEGER NOT NULL DEFAULT 0")]:
         if column not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}:
             db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
     db.close()

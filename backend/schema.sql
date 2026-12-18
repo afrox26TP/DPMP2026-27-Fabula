@@ -46,5 +46,6 @@ CREATE TABLE IF NOT EXISTS codex (
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN ('character', 'place', 'item')),
     name TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT ''
+    description TEXT NOT NULL DEFAULT '',
+    in_context INTEGER NOT NULL DEFAULT 0
 );
