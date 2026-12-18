@@ -47,8 +47,10 @@ export default function Editor({ id }) {
   // kdyz model pise pokracovani, je videt konec textu
   useEffect(() => { if (busy == "Writing" && area.current) area.current.scrollTop = area.current.scrollHeight }, [busy, chapters])
 
-  function edit(changes) {
-    const next = chapters.map(c => (c.id == current ? { ...c, ...changes } : c))
+  const edit = changes => change(chapters.map(c => (c.id == current ? { ...c, ...changes } : c)))
+  const renumber = list => list.map((c, i) => (c.position == i + 1 ? c : { ...c, position: i + 1 })) // poradi posila frontend (docs/02)
+
+  function change(next) {
     const upTo = project.memory_up_to
     if (join(next).slice(0, upTo) != join(chapters).slice(0, upTo))
       setProject({ ...project, memory: "", memory_up_to: 0 }) // zmena uz shrnuteho textu, pamet se pri dalsim pokracovani spocita znovu (docs/02)
@@ -63,6 +65,32 @@ export default function Editor({ id }) {
     setChapters([...chapters, chapter])
     setCurrent(chapter.id)
     setUndo()
+  }
+
+  // rozdeli otevrenou kapitolu u kurzoru, text za kurzorem dostane nova kapitola hned za ni
+  async function split() {
+    const at = area.current.selectionStart, i = chapters.indexOf(chapter)
+    const added = await api("POST", `/projects/${id}/chapters`, { position: chapter.position + 1, text: chapter.text.slice(at).trimStart() })
+      .catch(e => setError(e.message))
+    if (!added) return
+    saved.current[added.id] = JSON.stringify(added)
+    change(renumber([...chapters.slice(0, i), { ...chapter, text: chapter.text.slice(0, at).trimEnd() }, added, ...chapters.slice(i + 1)]))
+    setCurrent(added.id)
+  }
+
+  // posune otevrenou kapitolu o jedno misto (step -1 nahoru, 1 dolu)
+  function move(step) {
+    const list = [...chapters], i = list.indexOf(chapter)
+    list.splice(i + step, 0, ...list.splice(i, 1))
+    change(renumber(list))
+  }
+
+  async function remove() {
+    if (!confirm(`Delete chapter "${chapter.title || "Untitled"}" with all its text?`)) return
+    if (!(await api("DELETE", `/chapters/${chapter.id}`).then(() => true, e => setError(e.message)))) return
+    const i = chapters.indexOf(chapter)
+    change(chapters.filter(c => c != chapter))
+    setCurrent(chapters[i ? i - 1 : 1]?.id) // predchozi kapitola, u prvni ta dalsi
   }
 
   const toStory = () => ({ ...project, text: join(chapters), memoryUpTo: project.memory_up_to }) // story.js pise memoryUpTo
@@ -148,6 +176,12 @@ export default function Editor({ id }) {
           </select>
           {chapter && <input placeholder="Chapter title" value={chapter.title} onChange={e => edit({ title: e.target.value })} />}
           <button onClick={addChapter}>New chapter</button>
+          {chapter && <>
+            <button onClick={() => move(-1)} disabled={chapter == chapters[0]} title="Move chapter up">↑</button>
+            <button onClick={() => move(1)} disabled={chapter == chapters.at(-1)} title="Move chapter down">↓</button>
+            <button onClick={split} title="Text after the cursor becomes a new chapter">Split</button>
+            <button onClick={remove}>Delete</button>
+          </>}
         </fieldset>
         {chapter && <textarea ref={area} className="text" readOnly={!!busy} value={chapter.text} onChange={e => edit({ text: e.target.value })} />}
         <fieldset className="row" disabled={!!busy || !chapter}>
