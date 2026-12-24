@@ -74,7 +74,7 @@ const message = (story, part, task) => [
   story.outline && `Outline (a rough guide to the overall direction, not a checklist – the story moves through it slowly):\n${story.outline}`,
   story.codex?.length && `Codex (characters, places and items to keep consistent):\n${story.codex.map(e => `- ${e.name} (${e.kind})${e.description && `: ${e.description}`}`).join("\n")}`,
   story.memory && `Story memory (notes on the characters and what has happened so far):\n${story.memory}`,
-  part && `Story so far${part.length < story.text.length ? " (its beginning is cut off here – the story memory covers it)" : ""}:\n"""\n${part}\n"""`,
+  part && `Story so far${part.length < story.text.length ? ` (its beginning is cut off here${story.memory ? " – the story memory covers it" : ""})` : ""}:\n"""\n${part}\n"""`,
   task,
 ].filter(Boolean).join("\n\n")
 
@@ -145,7 +145,8 @@ export async function rewritePassage(story, from, to, instruction, onText) {
   const [, lead, passage, trail] = story.text.slice(from, to).match(/^(\s*)([\s\S]*?)(\s*)$/)
   if (!passage) throw new Error("Select the passage to rewrite first.")
   const max = Math.max(600, Math.ceil(await tokens(passage) * 1.3)) // zhruba stejne dlouhy jako puvodni kus
-  const text = sentences(await ask({ ...story, text: story.text.slice(0, from) }, rewrite(passage, instruction), max, REWRITE, onText))
+  const memory = story.memoryUpTo > from ? "" : story.memory // pamet, ktera pokryva uz i kus, by modelu prozradila dej po nem
+  const text = sentences(await ask({ ...story, text: story.text.slice(0, from), memory }, rewrite(passage, instruction), max, REWRITE, onText))
   if (!text.trim()) throw new Error("The model returned no text.")
   return lead + text.trim() + trail
 }
