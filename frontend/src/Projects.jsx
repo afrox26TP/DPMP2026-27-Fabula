@@ -5,11 +5,13 @@ import { api } from "./api.js"
 // updated_at je z SQLite v UTC a bez "T", napr. 2026-12-02 18:30:00
 const when = time => new Date(time.replace(" ", "T") + "Z").toLocaleString()
 
-// projekt ze souboru: TXT je jedna kapitola, v Markdownu je "# " nazev a kazdy "## " zacina kapitolu (jako v exportu)
+// projekt ze souboru: TXT je jedna kapitola, v Markdownu je "# " nazev a kazdy "## " zacina kapitolu (jako v exportu);
+// ma-li soubor vic nadpisu "# ", zacina kapitolu kazdy z nich a nazev projektu je podle souboru
 function parse(file, text) {
   const chapters = [], md = /\.(md|markdown)$/i.test(file)
-  const [before, ...rest] = md ? text.split(/^##[ \t]+(.*)$/m) : [text] // za uvodem se stridaji nadpis a text kapitoly
-  const heading = md && before.match(/^#[ \t]+(.*)$/m)
+  const h1 = md && text.match(/^#[ \t]/gm)?.length > 1
+  const [before, ...rest] = md ? text.split(h1 ? /^#[ \t]+(.*)$/m : /^##[ \t]+(.*)$/m) : [text] // za uvodem se stridaji nadpis a text kapitoly
+  const heading = md && !h1 && before.match(/^#[ \t]+(.*)$/m)
   const intro = (heading ? before.replace(heading[0], "") : before).trim()
   if (intro || !rest.length) chapters.push({ text: intro })
   for (let i = 0; i < rest.length; i += 2) chapters.push({ title: rest[i].trim(), text: rest[i + 1].trim() })
@@ -41,8 +43,9 @@ export default function Projects() {
     e.target.value = "" // stejny soubor pujde vybrat znovu
     if (!file) return
     const bytes = await file.arrayBuffer()
-    let text = new TextDecoder().decode(bytes)
-    if (text.includes("�")) text = new TextDecoder("windows-1250").decode(bytes) // neni UTF-8, starsi Poznamkovy blok ukladal v kodovani Windows
+    const encoding = { "255,254": "utf-16le", "254,255": "utf-16be" }[new Uint8Array(bytes.slice(0, 2)).join()] ?? "utf-8" // UTF-16 zacina znackou BOM
+    let text = new TextDecoder(encoding).decode(bytes)
+    if (encoding == "utf-8" && text.includes("�")) text = new TextDecoder("windows-1250").decode(bytes) // neni UTF-8, starsi Poznamkovy blok ukladal v kodovani Windows
     try {
       const { name, chapters } = parse(file.name, text.replace(/\r\n?/g, "\n"))
       const project = await api("POST", "/projects", { name })
