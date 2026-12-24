@@ -30,6 +30,7 @@ Events: one line per important event, in order. Keep all earlier events (condens
 Now: where things stand at the end – who is where, what is unresolved, what is about to happen.
 Keep the notes under 400 words. Output only the notes.`
 const SUMMARY = "Summarize this chapter for the writer's chapter overview: 3–5 sentences on what happens, who is involved and how it ends. Plain prose, past tense. Output only the summary."
+const STYLE = `Analyze the writing style of the excerpts above and write a concise style guide (max 250 words) that another writer could follow to imitate it. Cover: narrative perspective and tense, sentence length and rhythm, vocabulary and register, dialogue, density of description, pacing, tone and mood, and how intimate or explicit scenes are handled (only if the excerpts have any – never guess). Describe the style only – do not summarize the plot. Output only the guide as plain text with "-" bullets.`
 const OUTLINE = "Create an outline for this story: a numbered list of chapters or scenes, each with 1–3 sentences on what happens. Output only the outline as plain text without Markdown."
 const SUGGEST = `Suggest 3 clearly different ideas for what could happen next, directly after the story's last line. Each is 1–2 sentences about one concrete development – a complication, a revelation, a decision, a new person or place – that builds on what has been established, doesn't repeat anything that already happened, and is small enough to be told slowly in about ${WORDS} words. Make one of them surprising. Output only a numbered list (1., 2., 3.).`
 const entry = (kind, name) => `Write a codex entry for the ${kind} "${name}": 2–4 sentences on who or what it is, how it looks, what it wants or does in the story and how it relates to the others. Use what the story establishes; if it says little or nothing, invent details that fit it. Output only the description.`
@@ -68,6 +69,10 @@ async function updateMemory(story, onStatus) {
   }
 }
 
+// systemovy prompt: pravidla psani a k nim styl projektu (navod a ukazka), kdyz nejaky ma
+const system = ({ style }) => [WRITER, style?.description && `Imitate this writing style closely:\n${style.description}`,
+  style?.samples && `Style sample (imitate the voice, never copy the content):\n"""\n${style.samples.slice(0, 3000)}\n"""`].filter(Boolean).join("\n\n")
+
 // zprava pro model: zanr, namet, osnova, vybrane zaznamy kartoteky, pamet, konec pribehu (part) a nakonec ukol
 const message = (story, part, task) => [
   story.genre && `Genre: ${story.genre}`,
@@ -84,12 +89,12 @@ async function ask(story, task, maxTokens, samplers, onText) {
   const room = await contextSize() - maxTokens - TEMPLATE
   const fresh = story.text.length - story.memoryUpTo // konec pribehu, ktery pamet jeste nepokryva, se ubrat nesmi
   let part = story.text.slice(-WINDOW)
-  while (await tokens(WRITER + message(story, part, task)) > room) {
+  while (await tokens(system(story) + message(story, part, task)) > room) {
     const drop = Math.min(Math.ceil(part.length / 10), part.length - fresh) // ubere 10 % od zacatku
     if (!(drop >= 1)) throw new Error("The premise, outline, codex entries, memory and the part of the story the memory does not cover yet do not fit the model's context.")
     part = part.slice(drop)
   }
-  return chat([{ role: "system", content: WRITER }, { role: "user", content: message(story, part, task) }], maxTokens, samplers, onText)
+  return chat([{ role: "system", content: system(story) }, { role: "user", content: message(story, part, task) }], maxTokens, samplers, onText)
 }
 
 // pripise jeden krok pribehu: doplni pamet, necha model naplanovat dalsi dej (nebo vezme vybrany navrh, idea) a pak ho napsat;
@@ -141,6 +146,25 @@ export async function summarizeChapter(text) {
   const summary = sentences(await chat([{ role: "system", content: EDITOR }, { role: "user", content }], 300, EXACT))
   if (!summary.trim()) throw new Error("The model returned no summary.")
   return summary.trim()
+}
+
+// vynatky ze zacatku, stredu a konce textu, kazdy pokud mozno od zacatku odstavce (z prototypu)
+function excerpts(text, max) {
+  if (text.length <= max) return text
+  const n = Math.floor(max / 3)
+  return [0, Math.floor((text.length - n) / 2), text.length - n].map(at => {
+    const paragraph = text.indexOf("\n", at) + 1
+    return text.slice(at && paragraph && paragraph < at + n / 2 ? paragraph : at, at + n)
+  }).join("\n[…]\n")
+}
+
+// AI odvodi styl pribehu: navod z vynatku o 12 000 znacich, do promptu pak jde kratsi ukazka
+export async function deriveStyle(text) {
+  if (!text.trim()) throw new Error("The style is derived from the story. Write or import it first.")
+  const content = `Excerpts:\n"""\n${excerpts(text.trim(), 12000)}\n"""\n\n${STYLE}`
+  const { text: guide, cut } = await chat([{ role: "system", content: EDITOR }, { role: "user", content }], 700, EXACT)
+  if (!guide.trim() || cut) throw new Error("The model returned an empty or cut style guide.")
+  return { description: guide.replace(/\*\*/g, "").trim(), samples: excerpts(text.trim(), 3000) }
 }
 
 // prepise kus pribehu (from–to) podle pokynu; model vidi pribeh pred nim, mezery a radky okolo kusu zustanou

@@ -1,6 +1,6 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { continueStory, describeEntry, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
+import { continueStory, deriveStyle, describeEntry, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
 import { stop } from "../../llm/kobold.js"
 import { api } from "./api.js"
 import Codex from "./Codex.jsx"
@@ -11,6 +11,7 @@ export default function Editor({ id }) {
   const [project, setProject] = useState()
   const [chapters, setChapters] = useState([])
   const [codex, setCodex] = useState([])
+  const [styles, setStyles] = useState([]) // styly uzivatele, projekt pouziva jeden z nich (style_id)
   const [current, setCurrent] = useState() // id otevrene kapitoly
   const [busy, setBusy] = useState("") // co prave dela model, editor je mezitim jen ke cteni
   const [plan, setPlan] = useState("")
@@ -24,12 +25,13 @@ export default function Editor({ id }) {
   const area = useRef()
 
   useEffect(() => {
-    Promise.all(["", "/chapters", "/codex"].map(path => api("GET", `/projects/${id}${path}`))).then(([p, list, entries]) => {
+    Promise.all([...["", "/chapters", "/codex"].map(path => `/projects/${id}${path}`), "/styles"].map(path => api("GET", path))).then(([p, list, entries, own]) => {
       saved.current = Object.fromEntries([["project", JSON.stringify(p)], ...list.map(c => [c.id, JSON.stringify(c)]),
-        ...entries.map(e => ["codex" + e.id, JSON.stringify(e)])])
+        ...entries.map(e => ["codex" + e.id, JSON.stringify(e)]), ...own.map(s => ["style" + s.id, JSON.stringify(s)])])
       setProject(p)
       setChapters(list)
       setCodex(entries)
+      setStyles(own)
       setCurrent(list[0]?.id)
     }, e => setError(e.message))
     return () => { stop(); flush.current?.() } // odchod z editoru zastavi i model
@@ -45,10 +47,11 @@ export default function Editor({ id }) {
       return api("PUT", path, body).catch(e => { delete saved.current[key]; throw e }) // co se neulozilo, zkusi dalsi ukladani znovu
     }
     flush.current = () => Promise.all([put("project", `/projects/${id}`, project), ...chapters.map(c => put(c.id, `/chapters/${c.id}`, c)),
-      ...codex.map(e => put("codex" + e.id, `/codex/${e.id}`, e))]).then(done => { setUnsaved(""); return done }, e => setUnsaved(`Not saved: ${e.message}`))
+      ...codex.map(e => put("codex" + e.id, `/codex/${e.id}`, e)), ...styles.map(s => put("style" + s.id, `/styles/${s.id}`, s))])
+      .then(done => { setUnsaved(""); return done }, e => setUnsaved(`Not saved: ${e.message}`))
     const timer = setTimeout(flush.current, 1000)
     return () => clearTimeout(timer)
-  }, [project, chapters, codex])
+  }, [project, chapters, codex, styles])
 
   // kdyz model pise pokracovani, je videt konec textu
   useEffect(() => { if (busy == "Writing" && area.current) area.current.scrollTop = area.current.scrollHeight }, [busy, chapters])
@@ -99,8 +102,8 @@ export default function Editor({ id }) {
     setCurrent(chapters[i ? i - 1 : 1]?.id) // predchozi kapitola, u prvni ta dalsi
   }
 
-  // story.js pise memoryUpTo; z kartoteky dostane model jen zaskrtnute zaznamy
-  const toStory = () => ({ ...project, text: join(chapters), memoryUpTo: project.memory_up_to, codex: codex.filter(e => e.in_context) })
+  // story.js pise memoryUpTo; z kartoteky dostane model jen zaskrtnute zaznamy, k nim styl projektu
+  const toStory = () => ({ ...project, text: join(chapters), memoryUpTo: project.memory_up_to, codex: codex.filter(e => e.in_context), style })
   const show = (id, text) => setChapters(list => list.map(c => (c.id == id ? { ...c, text } : c))) // prubezny text od modelu
 
   // spusti nastroj modelu; pri chybe se rozepsany text a osnova vrati
@@ -147,6 +150,23 @@ export default function Editor({ id }) {
     setCodex(list => [...list, entry])
   })
 
+  // novy styl odvozeny z textu pribehu, projekt ho hned pouzije
+  const makeStyle = () => run("Deriving the style", async () => {
+    const created = await api("POST", "/styles", { name: `${project.name} (style)`.slice(0, 100), ...await deriveStyle(join(chapters)) })
+    saved.current["style" + created.id] = JSON.stringify(created)
+    setStyles(list => [...list, created])
+    setProject(p => ({ ...p, style_id: created.id }))
+  })
+  const editStyle = changes => setStyles(list => list.map(s => (s.id == style.id ? { ...s, ...changes } : s)))
+
+  async function removeStyle() {
+    if (!confirm(`Delete style "${style.name}"? Projects that use it will have no style.`)) return
+    if (!(await api("DELETE", `/styles/${style.id}`).then(() => true, e => setError(e.message)))) return
+    setStyles(list => list.filter(s => s != style))
+    setProject({ ...project, style_id: null })
+    setUndo() // Undo by vratilo smazany styl
+  }
+
   const makeOutline = () => undoable("Outlining", async () => {
     let streamed = ""
     const outline = await suggestOutline(project, piece => setProject({ ...project, outline: streamed += piece }))
@@ -176,6 +196,7 @@ export default function Editor({ id }) {
 
   if (!project) return error && <p className="error">{error}</p>
   const chapter = chapters.find(c => c.id == current)
+  const style = styles.find(s => s.id == project.style_id)
   const field = (key, label, rows) => {
     const props = { value: project[key], onChange: e => { setProject({ ...project, [key]: e.target.value }); setUndo() } }
     return <label>{label}{rows ? <textarea rows={rows} {...props} /> : <input {...props} />}</label>
@@ -190,6 +211,16 @@ export default function Editor({ id }) {
         {field("outline", "Outline", 8)}
         <button onClick={makeOutline}>Suggest outline</button>
         {field("memory", `Story memory, covers ${project.memory_up_to} of ${join(chapters).length} characters`, 8)}
+        <label>Style<select value={project.style_id ?? ""} onChange={e => { setProject({ ...project, style_id: +e.target.value || null }); setUndo() }}>
+          <option value="">No style</option>
+          {styles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select></label>
+        {style && <label>Style guide (sent to the model with every request)<textarea rows={6} value={style.description} onChange={e => editStyle({ description: e.target.value })} /></label>}
+        {style && <label>Style sample (the model imitates its voice)<textarea rows={3} value={style.samples} onChange={e => editStyle({ samples: e.target.value })} /></label>}
+        <div className="row">
+          <button onClick={makeStyle}>Derive style from the story</button>
+          {style && <button onClick={removeStyle}>Delete style</button>}
+        </div>
         <Codex projectId={id} codex={codex} setCodex={setCodex} saved={saved} setError={setError} describe={describe} />
         <div className="row">
           <button onClick={() => download("docx")}>Export DOCX</button>
