@@ -17,6 +17,7 @@ export default function Editor({ id }) {
   const [instruction, setInstruction] = useState("") // pokyn pro prepis vyberu
   const [undo, setUndo] = useState() // projekt a kapitoly pred posledni zmenou od modelu
   const [error, setError] = useState("")
+  const [unsaved, setUnsaved] = useState("") // chyba ukladani, zmizi po dalsim uspesnem ulozeni
   const saved = useRef({}) // naposled ulozena podoba projektu a kapitol (JSON), uklada se jen zmena
   const flush = useRef() // ulozi zmeny hned, vola se i pri odchodu z editoru
   const area = useRef()
@@ -40,10 +41,10 @@ export default function Editor({ id }) {
       const json = JSON.stringify(body)
       if (saved.current[key] == json) return
       saved.current[key] = json
-      return api("PUT", path, body)
+      return api("PUT", path, body).catch(e => { delete saved.current[key]; throw e }) // co se neulozilo, zkusi dalsi ukladani znovu
     }
     flush.current = () => Promise.all([put("project", `/projects/${id}`, project), ...chapters.map(c => put(c.id, `/chapters/${c.id}`, c)),
-      ...codex.map(e => put("codex" + e.id, `/codex/${e.id}`, e))]).catch(e => setError(`Not saved: ${e.message}`))
+      ...codex.map(e => put("codex" + e.id, `/codex/${e.id}`, e))]).then(done => { setUnsaved(""); return done }, e => setUnsaved(`Not saved: ${e.message}`))
     const timer = setTimeout(flush.current, 1000)
     return () => clearTimeout(timer)
   }, [project, chapters, codex])
@@ -223,6 +224,7 @@ export default function Editor({ id }) {
         {ideas.length > 0 && <p className="muted">Pick an idea to write it next:</p>}
         {ideas.map(idea => <button key={idea} className="idea" disabled={!!busy} onClick={() => write(idea)}>{idea}</button>)}
         {plan && <p className="muted plan">Plan: {plan}</p>}
+        {unsaved && <p className="error">{unsaved}</p>}
         {error && <p className="error">{error}</p>}
       </section>
     </main>
