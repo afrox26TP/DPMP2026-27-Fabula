@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS projects (
     outline TEXT NOT NULL DEFAULT '',
     memory TEXT NOT NULL DEFAULT '',
     memory_up_to INTEGER NOT NULL DEFAULT 0,
+    blurb TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

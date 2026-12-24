@@ -17,6 +17,7 @@ class Project(BaseModel):
     outline: str = ""
     memory: str = ""
     memory_up_to: int = Field(0, ge=0, le=2**63 - 1)
+    blurb: str = ""  # anotace (bod 7)
 
 
 def own_project(db, project_id, user):
@@ -36,8 +37,8 @@ def list_projects(user=Depends(current_user), db=Depends(get_db)):
 def create_project(body: Project, user=Depends(current_user), db=Depends(get_db)):
     if body.style_id is not None:
         own_style(db, body.style_id, user)  # styl musi byt vlastni, cizi = 404
-    sql = ("INSERT INTO projects (user_id, style_id, name, genre, premise, outline, memory, memory_up_to)"
-           " VALUES (:user_id, :style_id, :name, :genre, :premise, :outline, :memory, :memory_up_to)")
+    sql = ("INSERT INTO projects (user_id, style_id, name, genre, premise, outline, memory, memory_up_to, blurb)"
+           " VALUES (:user_id, :style_id, :name, :genre, :premise, :outline, :memory, :memory_up_to, :blurb)")
     project_id = db.execute(sql, {**body.model_dump(), "user_id": user["id"]}).lastrowid
     return own_project(db, project_id, user)
 
@@ -53,7 +54,7 @@ def update_project(project_id: Id, body: Project, user=Depends(current_user), db
     if body.style_id is not None:
         own_style(db, body.style_id, user)
     sql = ("UPDATE projects SET style_id = :style_id, name = :name, genre = :genre, premise = :premise,"
-           " outline = :outline, memory = :memory, memory_up_to = :memory_up_to, updated_at = CURRENT_TIMESTAMP"
+           " outline = :outline, memory = :memory, memory_up_to = :memory_up_to, blurb = :blurb, updated_at = CURRENT_TIMESTAMP"
            " WHERE id = :id AND user_id = :user_id")  # updated_at radi prehled projektu
     db.execute(sql, {**body.model_dump(), "id": project_id, "user_id": user["id"]})
     return own_project(db, project_id, user)

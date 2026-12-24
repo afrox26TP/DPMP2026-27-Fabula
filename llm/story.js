@@ -33,6 +33,7 @@ const SUMMARY = "Summarize this chapter for the writer's chapter overview: 3–5
 const STYLE = `Analyze the writing style of the excerpts above and write a concise style guide (max 250 words) that another writer could follow to imitate it. Cover: narrative perspective and tense, sentence length and rhythm, vocabulary and register, dialogue, density of description, pacing, tone and mood, and how intimate or explicit scenes are handled (only if the excerpts have any – never guess). Describe the style only – do not summarize the plot. Output only the guide as plain text with "-" bullets.`
 const OUTLINE = "Create an outline for this story: a numbered list of chapters or scenes, each with 1–3 sentences on what happens. Output only the outline as plain text without Markdown."
 const SUGGEST = `Suggest 3 clearly different ideas for what could happen next, directly after the story's last line. Each is 1–2 sentences about one concrete development – a complication, a revelation, a decision, a new person or place – that builds on what has been established, doesn't repeat anything that already happened, and is small enough to be told slowly in about ${WORDS} words. Make one of them surprising. Output only a numbered list (1., 2., 3.).`
+const TITLES = `Suggest 5 different titles for this story and write a blurb for its back cover: 80–120 words that introduce the main character and the central conflict, set the tone and end with a hook, without revealing how the story ends. Output only "Titles:" with a numbered list of the 5 titles, then "Blurb:" with the blurb, without Markdown.`
 const entry = (kind, name) => `Write a codex entry for the ${kind} "${name}": 2–4 sentences on who or what it is, how it looks, what it wants or does in the story and how it relates to the others. Use what the story establishes; if it says little or nothing, invent details that fit it. Output only the description.`
 const rewrite = (passage, instruction) => `Passage to rewrite (${passage.split(/\s+/).length} words):
 """
@@ -121,6 +122,17 @@ export async function suggestIdeas(story) {
   const ideas = lines(await ask(story, SUGGEST, 400, IDEAS)).replace(/\*\*/g, "").split("\n").map(l => l.match(/^\s*\d+[.)]\s*(.+)/)?.[1].trim()).filter(Boolean)
   if (!ideas.length) throw new Error("The model returned no ideas.")
   return ideas
+}
+
+// navrhy nazvu a anotace; pamet se nejdriv doplni, aby model znal cely pribeh
+export async function suggestTitles(story, onStatus = () => {}) {
+  if (!story.text.trim()) throw new Error("Titles and the blurb come from the story. Write or import it first.")
+  await updateMemory(story, onStatus)
+  onStatus("Thinking up titles")
+  const [list, blurb = ""] = sentences(await ask(story, TITLES, 500, IDEAS)).replace(/\*\*/g, "").split(/^\s*Blurb:\s*/im)
+  const titles = list.split("\n").map(l => l.match(/^\s*\d+[.)]\s*(.+)/)?.[1].replace(/^["“]|["”]$/g, "").trim()).filter(Boolean)
+  if (!titles.length || !blurb.trim()) throw new Error("The model returned no titles or no blurb.")
+  return { titles, blurb: blurb.trim() }
 }
 
 // navrh osnovy celeho pribehu jen ze zanru a nametu

@@ -59,6 +59,7 @@ erDiagram
         TEXT outline
         TEXT memory "pamet pribehu z bodu 3"
         INTEGER memory_up_to "kolik znaku textu pamet pokryva"
+        TEXT blurb "anotace, kterou muze navrhnout AI"
         TEXT updated_at "razeni prehledu projektu"
     }
     chapters {

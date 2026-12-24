@@ -1,6 +1,6 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { continueStory, deriveStyle, describeEntry, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
+import { continueStory, deriveStyle, describeEntry, rewritePassage, suggestIdeas, suggestOutline, suggestTitles, summarizeChapter } from "../../llm/story.js"
 import { stop } from "../../llm/kobold.js"
 import { api } from "./api.js"
 import Codex from "./Codex.jsx"
@@ -16,6 +16,7 @@ export default function Editor({ id }) {
   const [busy, setBusy] = useState("") // co prave dela model, editor je mezitim jen ke cteni
   const [plan, setPlan] = useState("")
   const [ideas, setIdeas] = useState([])
+  const [titles, setTitles] = useState([]) // navrhy nazvu od modelu
   const [instruction, setInstruction] = useState("") // pokyn pro prepis vyberu
   const [undo, setUndo] = useState() // projekt a kapitoly pred posledni zmenou od modelu
   const [error, setError] = useState("")
@@ -123,21 +124,33 @@ export default function Editor({ id }) {
   }
   const undoable = (status, job) => run(status, async () => { await job(); setUndo({ project, chapters }) })
 
+  // nastroj nad celym pribehem: story.js nejdriv doplni pamet, editor ukazuje postup a pamet uklada po kazdem hotovem kroku (zustane i po chybe a Stop)
+  async function withMemory(job) {
+    const story = toStory()
+    const keep = () => setProject(p => ({ ...p, memory: story.memory, memory_up_to: story.memoryUpTo }))
+    try {
+      return await job(story, status => { setBusy(status); keep() })
+    } finally {
+      keep()
+    }
+  }
+
   // pripise dalsi kus pribehu na konec posledni kapitoly; idea = vybrany navrh deje, jinak dej naplanuje model
   const write = idea => undoable("Writing", async () => {
     const last = chapters.at(-1)
-    const story = toStory()
     const add = text => (last.text ? `${last.text}\n\n${text}` : text)
     let streamed = ""
     setCurrent(last.id)
     setPlan("")
     setIdeas([])
-    const keep = () => setProject(p => ({ ...p, memory: story.memory, memory_up_to: story.memoryUpTo })) // pamet se uklada po kazdem hotovem kroku, zustane i po chybe a Stop
-    try {
-      show(last.id, add(await continueStory(story, setPlan, piece => show(last.id, add(streamed += piece)), idea, status => { setBusy(status); keep() })))
-    } finally {
-      keep()
-    }
+    show(last.id, add(await withMemory((story, onStatus) => continueStory(story, setPlan, piece => show(last.id, add(streamed += piece)), idea, onStatus))))
+  })
+
+  // navrhy nazvu (vybrany se stane nazvem projektu) a anotace k projektu
+  const nameIt = () => undoable("Thinking up titles", async () => {
+    const { titles, blurb } = await withMemory(suggestTitles)
+    setTitles(titles)
+    setProject(p => ({ ...p, blurb }))
   })
 
   const suggest = () => run("Thinking up ideas", async () => setIdeas(await suggestIdeas(toStory())))
@@ -206,6 +219,10 @@ export default function Editor({ id }) {
     <main className="editor">
       <fieldset className="stack" disabled={!!busy}>
         {field("name", "Title")}
+        {titles.length > 0 && <p className="muted">Pick a title:</p>}
+        {titles.map(t => <button key={t} className="idea" onClick={() => { setProject({ ...project, name: t.slice(0, 100) }); setTitles([]); setUndo() }}>{t}</button>)}
+        {field("blurb", "Blurb", 4)}
+        <button onClick={nameIt}>Suggest title and blurb</button>
         {field("genre", "Genre")}
         {field("premise", "Premise", 4)}
         {field("outline", "Outline", 8)}
