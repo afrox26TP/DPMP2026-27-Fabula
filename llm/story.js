@@ -167,13 +167,21 @@ export async function deriveStyle(text) {
   return { description: guide.replace(/\*\*/g, "").trim(), samples: excerpts(text.trim(), 3000) }
 }
 
-// prepise kus pribehu (from–to) podle pokynu; model vidi pribeh pred nim, mezery a radky okolo kusu zustanou
-export async function rewritePassage(story, from, to, instruction, onText) {
+// zkraceni, rozsireni a korektura vyberu: pevny pokyn, nasobek tokenu vyberu pro delku odpovedi a samplery
+const EDITS = {
+  Shorten: ["Shorten it to about half its length: keep every event, the important lines of dialogue and the voice; cut repetition, filler and the weakest details.", 1.3, REWRITE],
+  Expand: ["Expand it to about twice its length with more concrete detail, the characters' thoughts and senses, and fuller dialogue – but add no new events.", 2.6, REWRITE],
+  Proofread: ["Proofread it: correct only spelling, grammar, punctuation and clearly clumsy wording; keep everything else – the words, content, voice, paragraphs and length.", 1.3, EXACT],
+}
+
+// prepise kus pribehu (from–to) podle pokynu, nebo ho upravi podle kind z EDITS; model vidi pribeh pred nim, mezery a radky okolo kusu zustanou
+export async function rewritePassage(story, from, to, instruction, onText, kind) {
+  const [how, factor, samplers] = EDITS[kind] ?? [instruction, 1.3, REWRITE] // prepis je zhruba stejne dlouhy jako puvodni kus
   const [, lead, passage, trail] = story.text.slice(from, to).match(/^(\s*)([\s\S]*?)(\s*)$/)
   if (!passage) throw new Error("Select the passage to rewrite first.")
-  const max = Math.max(600, Math.ceil(await tokens(passage) * 1.3)) // zhruba stejne dlouhy jako puvodni kus
+  const max = Math.max(600, Math.ceil(await tokens(passage) * factor))
   const memory = story.memoryUpTo > from ? "" : story.memory // pamet, ktera pokryva uz i kus, by modelu prozradila dej po nem
-  const text = sentences(await ask({ ...story, text: story.text.slice(0, from), memory }, rewrite(passage, instruction), max, REWRITE, onText))
+  const text = sentences(await ask({ ...story, text: story.text.slice(0, from), memory }, rewrite(passage, how), max, samplers, onText))
   if (!text.trim()) throw new Error("The model returned no text.")
   return lead + text.trim() + trail
 }

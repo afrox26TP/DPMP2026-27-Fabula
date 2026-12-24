@@ -173,13 +173,13 @@ export default function Editor({ id }) {
     setProject({ ...project, outline })
   })
 
-  // prepise oznaceny kus otevrene kapitoly podle pokynu, text se ukazuje prubezne
-  const rewrite = () => undoable("Rewriting", async () => {
+  // prepise oznaceny kus otevrene kapitoly podle pokynu, nebo ho zkrati, rozsiri ci opravi (kind); text se ukazuje prubezne
+  const rewrite = (status, kind) => undoable(status, async () => {
     const { selectionStart: from, selectionEnd: to } = area.current
     const at = join([...chapters.slice(0, chapters.indexOf(chapter)), { text: "" }]).length // kde kapitola zacina v celem textu
     const put = text => chapter.text.slice(0, from) + text + chapter.text.slice(to)
     let streamed = ""
-    const text = await rewritePassage(toStory(), at + from, at + to, instruction, piece => show(chapter.id, put(streamed += piece)))
+    const text = await rewritePassage(toStory(), at + from, at + to, instruction, piece => show(chapter.id, put(streamed += piece)), kind)
     edit({ text: put(text) }) // prepis uz shrnuteho textu vynuluje pamet
   })
 
@@ -250,7 +250,10 @@ export default function Editor({ id }) {
           <button onClick={() => write()}>Continue</button>
           <button onClick={suggest}>Ideas</button>
           <input placeholder="How to rewrite the selection (optional)" value={instruction} onChange={e => setInstruction(e.target.value)} />
-          <button onClick={rewrite}>Rewrite selection</button>
+          <button onClick={() => rewrite("Rewriting")}>Rewrite selection</button>
+          <button onClick={() => rewrite("Shortening", "Shorten")} title="Shorten the selection to about half">Shorten</button>
+          <button onClick={() => rewrite("Expanding", "Expand")} title="Expand the selection to about twice its length">Expand</button>
+          <button onClick={() => rewrite("Proofreading", "Proofread")} title="Fix spelling, grammar and punctuation in the selection">Proofread</button>
           {undo && <button onClick={revert}>Undo</button>}
         </fieldset>
         {busy && <p className="muted">{busy}… <button onClick={stop}>Stop</button></p>}
