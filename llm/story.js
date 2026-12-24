@@ -54,8 +54,9 @@ const sentences = ({ text, cut }) => (cut && text.match(/[\s\S]*[.!?…]["”’
 export const newStory = fields => ({ genre: "", premise: "", outline: "", text: "", memory: "", memoryUpTo: 0, ...fields })
 
 // pamet pribehu = prubezne shrnuti: kdyz pribude MEMORY_EVERY znaku, model doplni poznamky o novy kus textu
-async function updateMemory(story) {
+async function updateMemory(story, onStatus) {
   while (story.text.length - story.memoryUpTo >= MEMORY_EVERY) {
+    onStatus(`Updating story memory, ${story.memoryUpTo} of ${story.text.length} characters`) // u dlouheho textu to je hodne kroku
     const part = story.text.slice(story.memoryUpTo, story.memoryUpTo + MEMORY_EVERY)
     const content = `Notes on the story so far:\n${story.memory || "(none – the story starts here)"}\n\nThe next part of the story:\n"""\n${part}\n"""\n\n${NOTES}`
     const notes = extra => chat([{ role: "system", content: EDITOR }, { role: "user", content: content + extra }], 900, EXACT)
@@ -91,9 +92,11 @@ async function ask(story, task, maxTokens, samplers, onText) {
   return chat([{ role: "system", content: WRITER }, { role: "user", content: message(story, part, task) }], maxTokens, samplers, onText)
 }
 
-// pripise jeden krok pribehu: doplni pamet, necha model naplanovat dalsi dej (nebo vezme vybrany navrh, idea) a pak ho napsat
-export async function continueStory(story, onPlan, onText, idea) {
-  await updateMemory(story)
+// pripise jeden krok pribehu: doplni pamet, necha model naplanovat dalsi dej (nebo vezme vybrany navrh, idea) a pak ho napsat;
+// onStatus dostava, co se prave deje (pred kazdym krokem pameti a pak "Writing")
+export async function continueStory(story, onPlan, onText, idea, onStatus = () => {}) {
+  await updateMemory(story, onStatus)
+  onStatus("Writing")
   let task = OPENING
   if (story.text) {
     const plan = idea ?? lines(await ask(story, PLAN, 200, IDEAS))

@@ -1,6 +1,7 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
 import { continueStory, describeEntry, rewritePassage, suggestIdeas, suggestOutline, summarizeChapter } from "../../llm/story.js"
+import { stop } from "../../llm/kobold.js"
 import { api } from "./api.js"
 import Codex from "./Codex.jsx"
 
@@ -31,7 +32,7 @@ export default function Editor({ id }) {
       setCodex(entries)
       setCurrent(list[0]?.id)
     }, e => setError(e.message))
-    return () => flush.current?.()
+    return () => { stop(); flush.current?.() } // odchod z editoru zastavi i model
   }, [id])
 
   // vterinu po posledni zmene ulozi, co se zmenilo
@@ -112,7 +113,7 @@ export default function Editor({ id }) {
     } catch (e) {
       setChapters(chapters)
       setProject(p => ({ ...p, outline: project.outline }))
-      setError(e.message)
+      setError(e.name == "AbortError" ? "Stopped." : e.message)
     } finally {
       setBusy("")
     }
@@ -128,10 +129,11 @@ export default function Editor({ id }) {
     setCurrent(last.id)
     setPlan("")
     setIdeas([])
+    const keep = () => setProject(p => ({ ...p, memory: story.memory, memory_up_to: story.memoryUpTo })) // pamet se uklada po kazdem hotovem kroku, zustane i po chybe a Stop
     try {
-      show(last.id, add(await continueStory(story, setPlan, piece => show(last.id, add(streamed += piece)), idea)))
+      show(last.id, add(await continueStory(story, setPlan, piece => show(last.id, add(streamed += piece)), idea, status => { setBusy(status); keep() })))
     } finally {
-      setProject(p => ({ ...p, memory: story.memory, memory_up_to: story.memoryUpTo })) // pamet se mohla doplnit i pred chybou
+      keep()
     }
   })
 
@@ -220,7 +222,7 @@ export default function Editor({ id }) {
           <button onClick={rewrite}>Rewrite selection</button>
           {undo && <button onClick={revert}>Undo</button>}
         </fieldset>
-        {busy && <p className="muted">{busy}…</p>}
+        {busy && <p className="muted">{busy}… <button onClick={stop}>Stop</button></p>}
         {ideas.length > 0 && <p className="muted">Pick an idea to write it next:</p>}
         {ideas.map(idea => <button key={idea} className="idea" disabled={!!busy} onClick={() => write(idea)}>{idea}</button>)}
         {plan && <p className="muted plan">Plan: {plan}</p>}

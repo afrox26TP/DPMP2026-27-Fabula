@@ -2,12 +2,20 @@
 
 // v prohlizeci jde vse pres branu backendu (docs/02), z node (demo.js) primo na KoboldCpp
 const SERVER = globalThis.document ? "/api/llm" : "http://127.0.0.1:5001"
+let controller = new AbortController() // stop() jim prerusi rozdelane pozadavky
 
 // GET, nebo POST kdyz je body. vrati JSON, u streamu telo odpovedi
 async function call(path, body) {
-  const res = await fetch(SERVER + path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new Error(`KoboldCpp is not running at ${SERVER}. Start it with start.bat.`) })
+  const res = await fetch(SERVER + path, { signal: controller.signal, ...(body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) })
+    .catch(e => { throw e.name == "AbortError" ? e : new Error(`KoboldCpp is not running at ${SERVER}. Start it with start.bat.`) })
   if (!res.ok) throw new Error(res.status == 502 ? "KoboldCpp is not running. Start it with start.bat." : `KoboldCpp ${path} returned ${res.status}`) // 502 = brana se ke KoboldCpp nedovolala
   return body?.stream ? res.body : res.json()
+}
+
+// zastavi rozdelany pozadavek (Stop, odchod z editoru); KoboldCpp pozna zavrene spojeni a prestane generovat
+export function stop() {
+  controller.abort()
+  controller = new AbortController()
 }
 
 // pocet tokenu textu podle tokenizeru nacteneho modelu
