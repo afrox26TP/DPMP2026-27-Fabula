@@ -20,6 +20,7 @@ export function fakeKobold(reply, context = 16384) {
 
 export const NOTES = "Characters:\n- Mara: radio operator.\nEvents:\n- She heard the call.\nNow:\n- She is alone."
 export const isNotes = call => call.system.startsWith("You are a careful editor") && call.user.includes("Update the notes")
+export const part = call => call.user.match(/"""\n([\s\S]*?)\n"""/)[1] // prvni kus v uvozovkach: pribeh nebo vynatky, ktere model dostal
 // text pribehu o dane delce
 export const long = chars => "Mara turned the dial and listened to the static. ".repeat(Math.ceil(chars / 49)).slice(0, chars)
 // odpovedi pisatele: poznamky pameti, plan (200 tokenu) a text

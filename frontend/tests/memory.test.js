@@ -1,8 +1,6 @@
 // pamet pribehu a kontextove okno (llm/story.js) proti falesnemu KoboldCpp
 import { continueStory, newStory } from "../../llm/story.js"
-import { fakeKobold, isNotes, long, NOTES, writer } from "./kobold.js"
-
-const part = call => call.user.match(/"""\n([\s\S]*)\n"""/)[1] // kus pribehu, ktery model dostal
+import { fakeKobold, isNotes, long, NOTES, part, writer } from "./kobold.js"
 
 test("the memory is updated in steps of 6 000 characters before the plan", async () => {
   const calls = fakeKobold(writer), statuses = []
