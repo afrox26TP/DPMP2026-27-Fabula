@@ -23,10 +23,22 @@ test("cut notes are asked for once more and never saved", async () => {
 })
 
 test("only the end of a long story is sent, the memory covers the rest", async () => {
-  const calls = fakeKobold(writer), text = long(30000)
+  const calls = fakeKobold(writer), text = long(32500)
   await continueStory(newStory({ text }), undefined, undefined, "An idea.")
   expect(calls.at(-1).user).toContain("Story so far (its beginning is cut off here – the story memory covers it):")
-  expect(part(calls.at(-1))).toBe(text.slice(-24000))
+  expect(part(calls.at(-1))).toBe(text.slice(12000)) // nejvys 24 000 znaku, zacatek na nasobku 6 000
+})
+
+test("the window moves only together with the memory, in between the prompt keeps its start", async () => {
+  const calls = fakeKobold(call => (isNotes(call) ? NOTES : long(2500))), story = newStory({ text: long(30500) }), steps = []
+  for (let i = 0; i < 4; i++) {
+    const length = story.text.length
+    await continueStory(story, undefined, undefined, "An idea.")
+    steps.push([length - part(calls.at(-1)).length, story.memoryUpTo]) // kde okno zacina a kam saha pamet
+  }
+  expect(steps).toEqual([[12000, 30000], [12000, 30000], [12000, 30000], [18000, 36000]])
+  const [second, third] = calls.filter(call => !isNotes(call)).slice(1, 3).map(call => call.user)
+  expect(third.startsWith(second.slice(0, second.lastIndexOf('\n"""')))).toBe(true) // server z tretiho promptu pocita jen novy text (KV cache)
 })
 
 test("a prompt too big for the context loses the start of the story, but never text the memory does not cover", async () => {

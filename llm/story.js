@@ -102,7 +102,8 @@ const message = (story, part, task) => [
 async function ask(story, task, maxTokens, samplers, onText, sys = system(story)) { // sys = jiny system prompt nez pisatel se stylem
   const room = await contextSize() - maxTokens - TEMPLATE
   const fresh = story.text.length - story.memoryUpTo // konec pribehu, ktery pamet jeste nepokryva, se ubrat nesmi
-  let part = story.text.slice(-WINDOW)
+  // okno zacina na nasobku MEMORY_EVERY, posune se tedy jen spolu s pameti: mezi tim ma prompt stejny zacatek a server ho nepocita znovu
+  let part = story.text.slice(Math.ceil(Math.max(0, story.text.length - WINDOW) / MEMORY_EVERY) * MEMORY_EVERY)
   while (await tokens(sys + message(story, part, task)) > room) {
     const drop = Math.min(Math.ceil(part.length / 10), part.length - fresh) // ubere 10 % od zacatku
     if (!(drop >= 1)) throw new Error("The premise, outline, codex entries, memory and the part of the story the memory does not cover yet do not fit the model's context.")
