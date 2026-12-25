@@ -25,9 +25,14 @@ def own_chapter(db, chapter_id, user):
     return dict(chapter)
 
 
-def touch(db, project_id):
-    # zmena kapitoly je i zmena projektu, podle updated_at se radi prehled projektu
-    db.execute("UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (project_id,))
+def write(db, project_id, sql, values):
+    # zmena kapitoly je i zmena projektu (podle updated_at se radi prehled projektu). Oba zapisy jsou jedna transakce:
+    # plati oba, nebo zadny, a na disk se ceka jednou misto dvakrat
+    with db:  # na konci commit, pri chybe rollback
+        db.execute("BEGIN IMMEDIATE")
+        cursor = db.execute(sql, values)
+        db.execute("UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (project_id,))
+    return cursor
 
 
 @router.get("/projects/{project_id}/chapters")
@@ -40,10 +45,9 @@ def list_chapters(project_id: Id, user=Depends(current_user), db=Depends(get_db)
 @router.post("/projects/{project_id}/chapters", status_code=201)
 def create_chapter(project_id: Id, body: Chapter, user=Depends(current_user), db=Depends(get_db)):
     own_project(db, project_id, user)
-    chapter_id = db.execute("INSERT INTO chapters (project_id, position, title, text, summary)"
-                            " SELECT ?, coalesce(?, max(position) + 1, 1), ?, ?, ? FROM chapters WHERE project_id = ?",
-                            (project_id, body.position, body.title, body.text, body.summary, project_id)).lastrowid
-    touch(db, project_id)
+    chapter_id = write(db, project_id, "INSERT INTO chapters (project_id, position, title, text, summary)"
+                       " SELECT ?, coalesce(?, max(position) + 1, 1), ?, ?, ? FROM chapters WHERE project_id = ?",
+                       (project_id, body.position, body.title, body.text, body.summary, project_id)).lastrowid
     return own_chapter(db, chapter_id, user)
 
 
@@ -55,14 +59,12 @@ def get_chapter(chapter_id: Id, user=Depends(current_user), db=Depends(get_db)):
 @router.put("/chapters/{chapter_id}")
 def update_chapter(chapter_id: Id, body: Chapter, user=Depends(current_user), db=Depends(get_db)):
     chapter = own_chapter(db, chapter_id, user)
-    db.execute("UPDATE chapters SET position = coalesce(?, position), title = ?, text = ?, summary = ? WHERE id = ? AND project_id = ?",
-               (body.position, body.title, body.text, body.summary, chapter_id, chapter["project_id"]))
-    touch(db, chapter["project_id"])
+    sql = "UPDATE chapters SET position = coalesce(?, position), title = ?, text = ?, summary = ? WHERE id = ? AND project_id = ?"
+    write(db, chapter["project_id"], sql, (body.position, body.title, body.text, body.summary, chapter_id, chapter["project_id"]))
     return own_chapter(db, chapter_id, user)
 
 
 @router.delete("/chapters/{chapter_id}", status_code=204)
 def delete_chapter(chapter_id: Id, user=Depends(current_user), db=Depends(get_db)):
     chapter = own_chapter(db, chapter_id, user)
-    db.execute("DELETE FROM chapters WHERE id = ? AND project_id = ?", (chapter_id, chapter["project_id"]))
-    touch(db, chapter["project_id"])
+    write(db, chapter["project_id"], "DELETE FROM chapters WHERE id = ? AND project_id = ?", (chapter_id, chapter["project_id"]))

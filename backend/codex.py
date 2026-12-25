@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from auth import current_user
-from chapters import touch
+from chapters import write
 from db import get_db
 from projects import own_project
 from styles import Id
@@ -38,9 +38,8 @@ def list_codex(project_id: Id, user=Depends(current_user), db=Depends(get_db)):
 @router.post("/projects/{project_id}/codex", status_code=201)
 def create_entry(project_id: Id, body: Entry, user=Depends(current_user), db=Depends(get_db)):
     own_project(db, project_id, user)
-    entry_id = db.execute("INSERT INTO codex (project_id, kind, name, description, in_context) VALUES (?, ?, ?, ?, ?)",
-                          (project_id, body.kind, body.name, body.description, body.in_context)).lastrowid
-    touch(db, project_id)
+    entry_id = write(db, project_id, "INSERT INTO codex (project_id, kind, name, description, in_context) VALUES (?, ?, ?, ?, ?)",
+                     (project_id, body.kind, body.name, body.description, body.in_context)).lastrowid
     return own_entry(db, entry_id, user)
 
 
@@ -52,14 +51,12 @@ def get_entry(entry_id: Id, user=Depends(current_user), db=Depends(get_db)):
 @router.put("/codex/{entry_id}")
 def update_entry(entry_id: Id, body: Entry, user=Depends(current_user), db=Depends(get_db)):
     entry = own_entry(db, entry_id, user)
-    db.execute("UPDATE codex SET kind = ?, name = ?, description = ?, in_context = ? WHERE id = ? AND project_id = ?",
-               (body.kind, body.name, body.description, body.in_context, entry_id, entry["project_id"]))
-    touch(db, entry["project_id"])
+    write(db, entry["project_id"], "UPDATE codex SET kind = ?, name = ?, description = ?, in_context = ? WHERE id = ? AND project_id = ?",
+          (body.kind, body.name, body.description, body.in_context, entry_id, entry["project_id"]))
     return own_entry(db, entry_id, user)
 
 
 @router.delete("/codex/{entry_id}", status_code=204)
 def delete_entry(entry_id: Id, user=Depends(current_user), db=Depends(get_db)):
     entry = own_entry(db, entry_id, user)
-    db.execute("DELETE FROM codex WHERE id = ? AND project_id = ?", (entry_id, entry["project_id"]))
-    touch(db, entry["project_id"])
+    write(db, entry["project_id"], "DELETE FROM codex WHERE id = ? AND project_id = ?", (entry_id, entry["project_id"]))

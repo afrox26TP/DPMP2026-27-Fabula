@@ -50,3 +50,7 @@ CREATE TABLE IF NOT EXISTS codex (
     description TEXT NOT NULL DEFAULT '',
     in_context INTEGER NOT NULL DEFAULT 0
 );
+
+-- kapitoly a kartoteka se ctou po projektech: bez indexu na cizim klici by SQLite pokazde prochazel celou tabulku
+CREATE INDEX IF NOT EXISTS chapters_project ON chapters (project_id, position);
+CREATE INDEX IF NOT EXISTS codex_project ON codex (project_id);
