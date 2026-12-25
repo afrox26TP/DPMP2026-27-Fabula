@@ -1,6 +1,6 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { continueStory, deriveStyle, describeEntry, mapRelations, rewritePassage, suggestIdeas, suggestOutline, suggestTitles, summarizeChapter } from "../../llm/story.js"
+import { checkConsistency, continueStory, deriveStyle, describeEntry, mapRelations, rewritePassage, suggestIdeas, suggestOutline, suggestTitles, summarizeChapter } from "../../llm/story.js"
 import { stop } from "../../llm/kobold.js"
 import { api } from "./api.js"
 import Codex from "./Codex.jsx"
@@ -19,6 +19,7 @@ export default function Editor({ id }) {
   const [ideas, setIdeas] = useState([])
   const [titles, setTitles] = useState([]) // navrhy nazvu od modelu
   const [relations, setRelations] = useState([]) // vztahy mezi postavami pro graf, [kdo, vztah, ke komu]
+  const [issues, setIssues] = useState() // rozpory z kontroly konzistence, [] = zadne
   const [instruction, setInstruction] = useState("") // pokyn pro prepis vyberu
   const [undo, setUndo] = useState() // projekt a kapitoly pred posledni zmenou od modelu
   const [error, setError] = useState("")
@@ -108,6 +109,7 @@ export default function Editor({ id }) {
   // story.js pise memoryUpTo; z kartoteky dostane model jen zaskrtnute zaznamy, k nim styl projektu
   const toStory = () => ({ ...project, text: join(chapters), memoryUpTo: project.memory_up_to, codex: codex.filter(e => e.in_context), style })
   const show = (id, text) => setChapters(list => list.map(c => (c.id == id ? { ...c, text } : c))) // prubezny text od modelu
+  const start = () => join([...chapters.slice(0, chapters.indexOf(chapter)), { text: "" }]).length // kde otevrena kapitola zacina v celem textu
 
   // spusti nastroj modelu; pri chybe se rozepsany text a osnova vrati
   async function run(status, job) {
@@ -191,13 +193,27 @@ export default function Editor({ id }) {
 
   // prepise oznaceny kus otevrene kapitoly podle pokynu, nebo ho zkrati, rozsiri ci opravi (kind); text se ukazuje prubezne
   const rewrite = (status, kind) => undoable(status, async () => {
-    const { selectionStart: from, selectionEnd: to } = area.current
-    const at = join([...chapters.slice(0, chapters.indexOf(chapter)), { text: "" }]).length // kde kapitola zacina v celem textu
+    const { selectionStart: from, selectionEnd: to } = area.current, at = start()
     const put = text => chapter.text.slice(0, from) + text + chapter.text.slice(to)
     let streamed = ""
     const text = await rewritePassage(toStory(), at + from, at + to, instruction, piece => show(chapter.id, put(streamed += piece)), kind)
     edit({ text: put(text) }) // prepis uz shrnuteho textu vynuluje pamet
   })
+
+  // kontrola konzistence vyberu, bez vyberu cele otevrene kapitoly
+  const check = () => run("Checking consistency", async () => {
+    const { selectionStart, selectionEnd } = area.current, whole = selectionStart == selectionEnd, at = start()
+    setIssues()
+    setIssues(await withMemory((story, onStatus) => checkConsistency(story, at + (whole ? 0 : selectionStart), at + (whole ? chapter.text.length : selectionEnd), onStatus)))
+  })
+
+  // klik na rozpor oznaci v kapitole citaci, kterou model uvedl (kdyz ji najde)
+  function find(issue) {
+    const quote = issue.match(/["“](.+?)["”]/)?.[1], i = quote ? chapter.text.indexOf(quote) : -1
+    if (i < 0) return
+    area.current.focus()
+    area.current.setSelectionRange(i, i + quote.length)
+  }
 
   // stahne rukopis z backendu (docx nebo md); rozepsane zmeny se nejdriv ulozi
   async function download(format) {
@@ -278,12 +294,15 @@ export default function Editor({ id }) {
         </fieldset>
         <fieldset className="row" disabled={!!busy || !chapter}>
           <button onClick={relate} title="Graph of the relationships between the characters">Relationships</button>
+          <button onClick={check} title="Check the selection, or the whole chapter, against the codex, the story memory and the text before it">Check consistency</button>
         </fieldset>
         {busy && <p className="muted">{busy}… <button onClick={stop}>Stop</button></p>}
         {ideas.length > 0 && <p className="muted">Pick an idea to write it next:</p>}
         {ideas.map(idea => <button key={idea} className="idea" disabled={!!busy} onClick={() => write(idea)}>{idea}</button>)}
         {plan && <p className="muted plan">Plan: {plan}</p>}
         {relations.length > 0 && <Relations relations={relations} hide={() => setRelations([])} />}
+        {issues && <p className="muted">{issues.length ? "Possible inconsistencies, click one to select its quote:" : "No inconsistencies found."}</p>}
+        {issues?.map((issue, i) => <button key={i} className="idea" onClick={() => find(issue)}>{issue}</button>)}
         {unsaved && <p className="error">{unsaved}</p>}
         {error && <p className="error">{error}</p>}
       </section>

@@ -43,6 +43,12 @@ ${passage}
 
 Rewrite the passage. ${instruction ? `Instruction: ${instruction}` : "Make it more vivid and detailed."}
 Keep roughly the same length and number of paragraphs unless the instruction says otherwise. Rewrite only this passage – do not continue the story past its end. Output only the rewritten passage, no comments.`
+const check = passage => `Text to check:
+"""
+${passage}
+"""
+
+Find inconsistencies between the text to check and the codex, the story memory or the story before it, and within the text itself: names, looks, ages, relationships, places, objects, what a character knows, who is where, and the order of events. Ignore style, and changes that the text itself explains. Output a numbered list with one problem per line: a short exact quote from the text to check in double quotes, a dash, and what it contradicts. If there are none, output only "No inconsistencies found."`
 
 // samplery: proza ma navic DRY proti opakovani (0 = hlida cely kontext), poznamky jsou presnejsi
 const PROSE = { temperature: 0.8, min_p: 0.05, dry_multiplier: 0.8, dry_allowed_length: 4, dry_penalty_last_n: 0, dry_sequence_breakers: ["\n", "*"] }
@@ -57,8 +63,8 @@ const sentences = ({ text, cut }) => (cut && text.match(/[\s\S]*[.!?…]["”’
 export const newStory = fields => ({ genre: "", premise: "", outline: "", text: "", memory: "", memoryUpTo: 0, ...fields })
 
 // pamet pribehu = prubezne shrnuti: kdyz pribude MEMORY_EVERY znaku, model doplni poznamky o novy kus textu
-async function updateMemory(story, onStatus) {
-  while (story.text.length - story.memoryUpTo >= MEMORY_EVERY) {
+async function updateMemory(story, onStatus, end = story.text.length) { // end = shrne jen text pred timto mistem
+  while (end - story.memoryUpTo >= MEMORY_EVERY) {
     onStatus(`Updating story memory, ${story.memoryUpTo} of ${story.text.length} characters`) // u dlouheho textu to je hodne kroku
     const part = story.text.slice(story.memoryUpTo, story.memoryUpTo + MEMORY_EVERY)
     const content = `Notes on the story so far:\n${story.memory || "(none – the story starts here)"}\n\nThe next part of the story:\n"""\n${part}\n"""\n\n${NOTES}`
@@ -87,16 +93,16 @@ const message = (story, part, task) => [
 ].filter(Boolean).join("\n\n")
 
 // kontextove okno: z pribehu se posle jen tolik, aby se pozadavek i s odpovedi vesel do kontextu modelu
-async function ask(story, task, maxTokens, samplers, onText) {
+async function ask(story, task, maxTokens, samplers, onText, sys = system(story)) { // sys = jiny system prompt nez pisatel se stylem
   const room = await contextSize() - maxTokens - TEMPLATE
   const fresh = story.text.length - story.memoryUpTo // konec pribehu, ktery pamet jeste nepokryva, se ubrat nesmi
   let part = story.text.slice(-WINDOW)
-  while (await tokens(system(story) + message(story, part, task)) > room) {
+  while (await tokens(sys + message(story, part, task)) > room) {
     const drop = Math.min(Math.ceil(part.length / 10), part.length - fresh) // ubere 10 % od zacatku
     if (!(drop >= 1)) throw new Error("The premise, outline, codex entries, memory and the part of the story the memory does not cover yet do not fit the model's context.")
     part = part.slice(drop)
   }
-  return chat([{ role: "system", content: system(story) }, { role: "user", content: message(story, part, task) }], maxTokens, samplers, onText)
+  return chat([{ role: "system", content: sys }, { role: "user", content: message(story, part, task) }], maxTokens, samplers, onText)
 }
 
 // pripise jeden krok pribehu: doplni pamet, necha model naplanovat dalsi dej (nebo vezme vybrany navrh, idea) a pak ho napsat;
@@ -146,6 +152,20 @@ export async function mapRelations(story, onStatus = () => {}) {
     .filter(([a, label, b, ...rest]) => a && label && b && a != b && !rest.length) // hlavicka a oddelovac tabulky maji a == b
   if (!relations.length) throw new Error("The model found no relationships between the characters.")
   return relations // [kdo, vztah, ke komu]
+}
+
+// kontrola konzistence kusu pribehu (from–to) proti kartotece, pameti a textu pred nim; vrati nalezene rozpory, [] = zadny
+export async function checkConsistency(story, from, to, onStatus = () => {}) {
+  const passage = story.text.slice(from, to).trim()
+  if (!passage) throw new Error("There is no text to check.")
+  if (await tokens(passage) > await contextSize() / 2) throw new Error("The text is too long to check at once. Select a part of it.")
+  await updateMemory(story, onStatus, from)
+  onStatus("Checking consistency")
+  const memory = story.memoryUpTo > from ? "" : story.memory // pamet, ktera pokryva uz i kontrolovany kus, popisuje i dej po nem (jako u prepisu)
+  const reply = lines(await ask({ ...story, text: story.text.slice(0, from).trimEnd(), memory }, check(passage), 600, EXACT, undefined, EDITOR)).replace(/\*\*/g, "")
+  const issues = reply.split("\n").map(l => l.match(/^\s*\d+[.)]\s*(.+)/)?.[1].trim()).filter(Boolean)
+  if (!issues.length && !/no inconsistencies/i.test(reply)) throw new Error("The model returned no list of inconsistencies.")
+  return issues
 }
 
 // navrh osnovy celeho pribehu jen ze zanru a nametu
