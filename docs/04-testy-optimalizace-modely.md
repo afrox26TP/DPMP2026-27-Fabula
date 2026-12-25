@@ -36,7 +36,15 @@ Nejdriv mereni, kde aplikace travi cas. Krok pokracovani trva na Gemme 31B kolem
 | krok s doplnenim pameti (9 kroku) | 8 569 | 7 520 |
 | prumer | 7 037 | 4 063 |
 
-Simulace 24 kroku bez modelu (kolik tokenu promptu lezi za spolecnym zacatkem s predchozim pozadavkem, 4,5 znaku na token). Stav pred upravou odpovida logu serveru z 22. 11.: v kroku bez doplneni pameti zpracoval 5 423–5 459 tokenu za 3,9–4,2 s, v kratkem pribehu 620–820 tokenu za pul sekundy. Usetri se tedy asi 3,5 s na kazdem kroku bez doplneni pameti, coz je v dlouhem pribehu zhruba kazdy druhy.
+Simulace 24 kroku bez modelu (kolik tokenu promptu lezi za spolecnym zacatkem s predchozim pozadavkem, 4,5 znaku na token). Stav pred upravou odpovida logu serveru z 22. 11.: v kroku bez doplneni pameti zpracoval 5 423–5 459 tokenu za 3,9–4,2 s, v kratkem pribehu 620–820 tokenu za pul sekundy. Na Gemme 31B jsem pak 25. 12. obe verze logiky nechal projit stejnych 6 kroku tehoz pribehu (31 455 znaku; prompt server opravdu zpracoval, odpovedi byly pripravene predem, aby pribeh v obou bezich rostl stejne) a meril cas do prvniho tokenu odpovedi, dvakrat kazdou verzi:
+
+| zpracovani promptu na krok (s) | pred | po |
+|---|---|---|
+| krok bez doplneni pameti | 3,9–4,1 | 1,0 |
+| krok s doplnenim pameti | 5,7–6,0 | 4,9–5,0 |
+| prumer kroku 2–6 | 4,7 | 2,5 |
+
+Krok bez doplneni pameti, v dlouhem pribehu zhruba kazdy druhy, je tedy o 3 s kratsi a zbyva v nem skoro jen generovani.
 
 - **Backend** – databaze 25 MB (40 projektu po 30 kapitolach, kapitola 20 000 znaku), pozadavky pres `TestClient`, median z 6–40 opakovani ve dvou behach:
 
