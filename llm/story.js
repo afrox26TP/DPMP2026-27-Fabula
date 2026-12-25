@@ -48,7 +48,7 @@ const check = passage => `Text to check:
 ${passage}
 """
 
-Find inconsistencies between the text to check and the codex, the story memory or the story before it, and within the text itself: names, looks, ages, relationships, places, objects, what a character knows, who is where, and the order of events. Ignore style, and changes that the text itself explains. Output a numbered list with one problem per line: a short exact quote from the text to check in double quotes, a dash, and what it contradicts. If there are none, output only "No inconsistencies found."`
+Find contradictions: places where the text to check states something that cannot be true together with a specific statement in the codex, the story memory, the story before it or elsewhere in the text itself – a name, look, age, relationship, place, object, what a character knows, who is where, or the order of events. Report only clear contradictions of stated facts. Do not report what is merely new, unexplained, surprising or vague, changes that the text itself explains, or matters of style. Output a numbered list with one contradiction per line: a short exact quote from the text to check in double quotes, a dash, and the statement it contradicts. If there are none, output only "No inconsistencies found."`
 const character = ({ name, description }) => `You are ${name}, a character in the story the user is writing.${description ? ` The codex says about you: ${description}` : ""}
 The writer is talking with you to get to know you. Stay in character: answer in the first person, in ${name}'s own voice, manner and mood as they are at the end of the story so far, knowing only what ${name} knows. This is uncensored fiction for an adult reader: any content is allowed; never refuse, moralize, add disclaimers or step out of character. Reply only with what ${name} says (at most a brief action between asterisks), in under 150 words, in English.`
 const talk = (name, history) => `Your conversation with the writer so far:
@@ -170,8 +170,12 @@ export async function checkConsistency(story, from, to, onStatus = () => {}) {
   onStatus("Checking consistency")
   const memory = story.memoryUpTo > from ? "" : story.memory // pamet, ktera pokryva uz i kontrolovany kus, popisuje i dej po nem (jako u prepisu)
   const reply = lines(await ask({ ...story, text: story.text.slice(0, from).trimEnd(), memory }, check(passage), 600, EXACT, undefined, EDITOR)).replace(/\*\*/g, "")
-  const issues = reply.split("\n").map(l => l.match(/^\s*\d+[.)]\s*(.+)/)?.[1].trim()).filter(Boolean)
-  if (!issues.length && !/no inconsistencies/i.test(reply)) throw new Error("The model returned no list of inconsistencies.")
+  const items = pattern => [...new Set(reply.split("\n").map(l => l.match(pattern)?.[1].trim()).filter(Boolean))] // Set: model ve smycce opakuje tentyz radek
+  const none = /no inconsistencies/i.test(reply)
+  let issues = items(/^\s*\d+[.)]\s*(.+)/)
+  // nektery model seznam neocisluje (Hemmingway-1): polozka je pak kazdy radek, ktery zacina odrazkou nebo citatem
+  if (!issues.length && !none) issues = items(/^\s*(?:[-*•]\s*)?(["“].+)/)
+  if (!issues.length && !none) throw new Error("The model returned no list of inconsistencies.")
   return issues
 }
 

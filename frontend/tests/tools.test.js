@@ -83,6 +83,8 @@ test("the consistency check gets the passage and the story before it, and return
   expect(calls[0].user).toMatch(/^Story so far:\n"""\nTobias slept\.\n"""\n\nText to check:\n"""\nMara listened\.\n"""/)
   fakeKobold(() => "No inconsistencies found.")
   expect(await checkConsistency(story(), 15, 29)).toEqual([])
+  fakeKobold(() => '"blue eyes", the codex says green.\n\n- "the pier" - she is in the tower.\n"blue eyes", the codex says green.') // bez cisel a s opakovanim
+  expect(await checkConsistency(story(), 15, 29)).toEqual(['"blue eyes", the codex says green.', '"the pier" - she is in the tower.'])
   fakeKobold(() => "It all looks fine to me")
   await expect(checkConsistency(story(), 15, 29)).rejects.toThrow("no list of inconsistencies")
   await expect(checkConsistency(story(), 13, 15)).rejects.toThrow("no text to check")
