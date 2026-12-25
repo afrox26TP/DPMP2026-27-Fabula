@@ -34,6 +34,7 @@ const STYLE = `Analyze the writing style of the excerpts above and write a conci
 const OUTLINE = "Create an outline for this story: a numbered list of chapters or scenes, each with 1–3 sentences on what happens. Output only the outline as plain text without Markdown."
 const SUGGEST = `Suggest 3 clearly different ideas for what could happen next, directly after the story's last line. Each is 1–2 sentences about one concrete development – a complication, a revelation, a decision, a new person or place – that builds on what has been established, doesn't repeat anything that already happened, and is small enough to be told slowly in about ${WORDS} words. Make one of them surprising. Output only a numbered list (1., 2., 3.).`
 const TITLES = `Suggest 5 different titles for this story and write a blurb for its back cover: 80–120 words that introduce the main character and the central conflict, set the tone and end with a hook, without revealing how the story ends. Output only "Titles:" with a numbered list of the 5 titles, then "Blurb:" with the blurb, without Markdown.`
+const RELATIONS = `List the relationships between the characters of this story as they stand at its last line: one line for each pair that has a relationship, "Name | relationship | Name", where the relationship says in 1–4 words what the first character is to the second (e.g. "older sister of", "hunts", "secretly loves"). Write each name exactly as the codex or the story gives it, the same on every line. At most 15 lines. Output only the lines.`
 const entry = (kind, name) => `Write a codex entry for the ${kind} "${name}": 2–4 sentences on who or what it is, how it looks, what it wants or does in the story and how it relates to the others. Use what the story establishes; if it says little or nothing, invent details that fit it. Output only the description.`
 const rewrite = (passage, instruction) => `Passage to rewrite (${passage.split(/\s+/).length} words):
 """
@@ -133,6 +134,18 @@ export async function suggestTitles(story, onStatus = () => {}) {
   const titles = list.split("\n").map(l => l.match(/^\s*\d+[.)]\s*(.+)/)?.[1].replace(/^["“]|["”]$/g, "").trim()).filter(Boolean)
   if (!titles.length || !blurb.trim()) throw new Error("The model returned no titles or no blurb.")
   return { titles, blurb: blurb.trim() }
+}
+
+// vztahy mezi postavami pro graf, radky "Jmeno | vztah | Jmeno"; pamet se nejdriv doplni jako u nazvu
+export async function mapRelations(story, onStatus = () => {}) {
+  if (!story.text.trim()) throw new Error("Relationships come from the story. Write or import it first.")
+  await updateMemory(story, onStatus)
+  onStatus("Mapping relationships")
+  const relations = lines(await ask(story, RELATIONS, 400, EXACT)).replace(/\*\*/g, "").split("\n") // tabulka v Markdownu projde taky
+    .map(l => l.replace(/^\s*(\d+[.)]|[-*•])\s*/, "").replace(/^\s*\||\|\s*$/g, "").split("|").map(s => s.trim()))
+    .filter(([a, label, b, ...rest]) => a && label && b && a != b && !rest.length) // hlavicka a oddelovac tabulky maji a == b
+  if (!relations.length) throw new Error("The model found no relationships between the characters.")
+  return relations // [kdo, vztah, ke komu]
 }
 
 // navrh osnovy celeho pribehu jen ze zanru a nametu

@@ -1,9 +1,10 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { continueStory, deriveStyle, describeEntry, rewritePassage, suggestIdeas, suggestOutline, suggestTitles, summarizeChapter } from "../../llm/story.js"
+import { continueStory, deriveStyle, describeEntry, mapRelations, rewritePassage, suggestIdeas, suggestOutline, suggestTitles, summarizeChapter } from "../../llm/story.js"
 import { stop } from "../../llm/kobold.js"
 import { api } from "./api.js"
 import Codex from "./Codex.jsx"
+import Relations from "./Relations.jsx"
 
 const join = chapters => chapters.map(c => c.text).join("\n\n") // pro model jsou kapitoly jeden text (docs/02)
 
@@ -17,6 +18,7 @@ export default function Editor({ id }) {
   const [plan, setPlan] = useState("")
   const [ideas, setIdeas] = useState([])
   const [titles, setTitles] = useState([]) // navrhy nazvu od modelu
+  const [relations, setRelations] = useState([]) // vztahy mezi postavami pro graf, [kdo, vztah, ke komu]
   const [instruction, setInstruction] = useState("") // pokyn pro prepis vyberu
   const [undo, setUndo] = useState() // projekt a kapitoly pred posledni zmenou od modelu
   const [error, setError] = useState("")
@@ -153,6 +155,7 @@ export default function Editor({ id }) {
     setProject(p => ({ ...p, blurb }))
   })
 
+  const relate = () => run("Mapping relationships", async () => setRelations(await withMemory(mapRelations)))
   const suggest = () => run("Thinking up ideas", async () => setIdeas(await suggestIdeas(toStory())))
   const summarize = () => undoable("Summarizing", async () => edit({ summary: await summarizeChapter(chapter.text) }))
 
@@ -273,10 +276,14 @@ export default function Editor({ id }) {
           <button onClick={() => rewrite("Proofreading", "Proofread")} title="Fix spelling, grammar and punctuation in the selection">Proofread</button>
           {undo && <button onClick={revert}>Undo</button>}
         </fieldset>
+        <fieldset className="row" disabled={!!busy || !chapter}>
+          <button onClick={relate} title="Graph of the relationships between the characters">Relationships</button>
+        </fieldset>
         {busy && <p className="muted">{busy}… <button onClick={stop}>Stop</button></p>}
         {ideas.length > 0 && <p className="muted">Pick an idea to write it next:</p>}
         {ideas.map(idea => <button key={idea} className="idea" disabled={!!busy} onClick={() => write(idea)}>{idea}</button>)}
         {plan && <p className="muted plan">Plan: {plan}</p>}
+        {relations.length > 0 && <Relations relations={relations} hide={() => setRelations([])} />}
         {unsaved && <p className="error">{unsaved}</p>}
         {error && <p className="error">{error}</p>}
       </section>
