@@ -1,4 +1,4 @@
-# Testy a optimalizace
+# Testy, optimalizace a porovnani modelu
 
 ## Testy
 
@@ -26,7 +26,7 @@ Ze testy chybu opravdu poznaji, jsem zkusil na ctyrech schvalne rozbitych mistec
 
 ## Optimalizace
 
-Nejdriv mereni, kde aplikace travi cas. Krok pokracovani trva na Gemme 31B kolem 25 s (dok. 03) a skoro vse je model: generuje 36 tok/s a prompt zpracovava rychlosti 1 200–1 800 tok/s (log serveru z 25. 12.). Backend odpovida v jednotkach milisekund, frontend je jeden soubor 256 kB (81 kB gzip) z localhostu.
+Nejdriv mereni, kde aplikace travi cas. Krok pokracovani trva na Gemme 31B kolem 25 s (dok. 03) a skoro vse je model: generuje 36–39 tok/s a prompt zpracovava rychlosti 1 200–1 800 tok/s (logy serveru z 25. 12.). Backend odpovida v jednotkach milisekund, frontend je jeden soubor 256 kB (81 kB gzip) z localhostu.
 
 - **Kontextove okno** – KoboldCpp si pamatuje zpracovany prompt minuleho pozadavku a z noveho pocita jen cast za spolecnym zacatkem (vypina se `--nofastforward`) [7]. Dokud je pribeh kratsi nez okno 24 000 znaku, zpracuje se tak v novem kroku jen nove napsany text. U delsiho pribehu se ale okno posouvalo kazdym krokem o to, co pribylo, text v promptu zacinal pokazde jinde a server pocital cely prompt znovu, i kdyz se pamet nemenila. Okno ted zacina na nasobku 6 000 znaku: posune se jen ve chvili, kdy se doplnuje pamet a prompt se meni tak jako tak (dok. 03). Cena je, ze model vidi 18 000 az 24 000 znaku misto 24 000; co vypadne, kryje pamet.
 
@@ -58,6 +58,54 @@ Krok bez doplneni pameti, v dlouhem pribehu zhruba kazdy druhy, je tedy o 3 s kr
 
 Dve zmeny. Kapitoly maji index `(project_id, position)` a kartoteka `(project_id)`: obe se ctou po projektech a bez indexu SQLite prosel pokazde celou tabulku a vysledek jeste radil (plan dotazu `SCAN chapters`, ted `SEARCH ... USING INDEX`) [8]. A zmena kapitoly nebo zaznamu kartoteky se s `updated_at` projektu zapise v jedne transakci misto dvou: na disk se ceka jednou (commit tu trva asi 2 ms, hlavne zapisem na disk [9]) a plati bud oba zapisy, nebo zadny. Prehled projektu (4 ms) a ulozeni projektu (6–10 ms) se nezmenily.
 - **Co jsem nechal** – rezim WAL se `synchronous = NORMAL` ulozeni nezrychlil (9–14 ms): kazdy pozadavek ma vlastni spojeni a po zavreni posledniho spojeni SQLite cely WAL hned prepise do databaze [10]. Ulozeni navic bezi na pozadi a uzivatel na nej neceka. Frontend nedelim na casti nacitane pozdeji, 256 kB se z localhostu nacte hned.
+
+## Porovnani modelu
+
+Tri modely, ktere se s kontextem 16 384 tokenu vejdou do 16 GB VRAM (vyber a zdroje souboru v dok. 01): **Gemma 4 31B** heretic IQ2_M (vychozi model Fabuly), **Gemma 4 26B-A4B** heretic IQ3_XS a **Hemmingway-1** (Qwen3.8-27B) IQ3_XXS. Bezely 25. 12. 2026 jeden po druhem v KoboldCpp 1.121 s nastavenim ze `start.bat`, Hemmingway navic s `--jinja --jinjathink false` (vypne premysleni Qwenu [7]). Stejne anglicke zadani proslo u vsech logikou aplikace `llm/story.js`, tedy stejnymi prompty a samplery jako v editoru, lisi se jen model. Skripty a vsechny vystupy jsou v `mereni/2026-12-25/modely` mimo repo.
+
+- **Cast A, psani** – novy pribeh: historicke dobrodruzstvi z Lisabonu 1893, namet, osnova o 4 bodech a kartoteka se 3 zaznamy, 4 kroky Continue po asi 500 slovech (uvod a 3 kroky s planem). V kartotece jsou udaje, ktere se snadno porusi: Elena je levacka, neumi plavat a boji se hluboke vody, hluchy Joaquim nikdy nemluvi nahlas a odpovida gesty nebo na tabulku, mapa je podepsana „A. Furtado, 1741“ a ostrov je na ni videt jen u plamene svicky.
+- **Cast B, udrzeni kontextu** – hotovy pribeh o 31 455 znacich (testovaci pribeh z dok. 03; do zacatku jsem vlozil dve vety s presnymi udaji, volaci znak stanice a jmeno prvniho dustojnika). Do okna se vejde jen text od znaku 12 000, zacatek zna model jen z pameti, kterou si z pribehu sam napsal (5 kroku po 6 000 znacich). Na tom: 10 otazek na hlavni postavu nastrojem Rozhovor s postavou (4 na udaje ze zacatku, 6 na udaje z textu v okne), 3 pokracovani s napadem, ktery bez dvou drivejsich udaju nejde napsat spravne (dvakrat udaje ze zacatku, jednou z okna), a kontrola konzistence poslednich dvou odstavcu se 3 vlozenymi rozpory a bez nich.
+
+| | Gemma 4 31B | Gemma 4 26B-A4B | Hemmingway-1 |
+|---|---|---|---|
+| soubor / VRAM, kterou model zabere | 10,9 GB / 12 018 MiB | 11,6 GB / 12 405 MiB | 11,2 GB / 11 849 MiB |
+| generovani / zpracovani promptu (tok/s) | 39 / 1 585 | **113 / 6 939** | 49 / 1 870 |
+| cele zadani (min) | 3,6 | **1,6** | 5,8 |
+| A: slov v kroku (chteno asi 500) | 406–529 | 391–468 | 688–816 |
+| A: sekund na krok | 12–27 | **5–11** | 19–39 |
+| A: opakovane ctverice slov na 1 000 slov | 5,5 | **5,2** | 20,4 |
+| A: letopocet v podpisu mapy (v kartotece 1741) | `1041` | `174${1}$` | `1740` |
+| A: proza / souvislost / plneni zadani (1–10, prumer dvou soudcu) | 5 / 5,5 / **6** | 4 / 4,5 / 5 | **7** / 5,5 / 5 |
+| A: poradi textu (oba soudci stejne) | 2. | 3. | **1.** |
+| A: udaje kartoteky poruseno / nevyuzito (ze 7) | **1 / 0** | 1 / 1 | 2 / 0 |
+| A: rozbita nebo zdvojena slova | 2 | **0** | **0** |
+| B: pamet za 30 000 znaku (slov / sekund na napsani) | 249 / 51 | 415 / **24** | 566 / 115 |
+| B: udaje ze zacatku, ktere pamet udrzela (ze 4) | 1 | 1 | **2** |
+| B: spravne odpovedi na udaje jen z pameti (ze 4) | 1 | 1 | 1 |
+| B: spravne odpovedi na udaje z okna (ze 6) | **6** | 5 | **6** |
+| B: udaje v pokracovani, jen z pameti (ze 4) / z okna (ze 2) | 1 / 2 | 1 / 2 | 0 / 2 |
+
+Tok/s jsou mediany z logu serveru (generovani u odpovedi nad 50 tokenu, zpracovani u promptu nad 1 500 tokenu), VRAM je rozdil pred nactenim modelu a po nem (vahy, KV cache pro 16k a buffery). Odpovedi a pokracovani z casti B pocital skript podle hledanych slov a vsechny jsem pak precetl, pocty sedi.
+
+**Kontrola konzistence** – Hemmingway v hlavnim behu nasel vsechny 3 vlozene rozpory, jenze seznam neocisloval a aplikace ho odmitla jako odpoved bez seznamu. Kontrola proto ted bere i radky, ktere zacinaji citaci, a opakovany radek jen jednou (Hemmingway v jednom behu napsal tutez polozku sedmkrat). Obe Gemmy rozpory nasly taky, ale hlasily i veci, ktere rozporem nejsou. Zkusil jsem proto prisnejsi zadani (jen jasny rozpor s necim, co je vyslovne receno; ne to, co je jen nove, nevysvetlene nebo prekvapive) a obe zneni pustil na kazdem modelu dvakrat, na textu s vlozenymi rozpory i bez nich:
+
+| 2 behy, puvodni → prisnejsi zadani | Gemma 4 31B | Gemma 4 26B-A4B | Hemmingway-1 |
+|---|---|---|---|
+| nalezene vlozene rozpory (z 6) | 6 → 6 | 4 → 4 | 5 → 4 |
+| ostatni hlaseni | 9 → 6 | 15 → 6 | 13 → 0 |
+
+Ostatnich hlaseni je tretina (37 → 12) za cenu jednoho nenalezeneho rozporu z 18, prisnejsi zadani je proto od 25. 12. v aplikaci (dok. 03). Kontrolovany text ma dva skutecne skoky v deji (dok. 03): z 12 zbylych hlaseni obou Gemm se jich 8 tyka prave jich a 4 jsou plane poplachy. Hemmingway v textu bez vlozenych rozporu nehlasi nic, tedy ani ty skoky. Gemma 26B-A4B nasla Tobiasovo predlokti bez chitinu jen v hlavnim behu, v techto ctyrech ani jednou.
+
+**Vyhodnoceni**
+
+- **Rychlost** – Gemma 26B-A4B je s odstupem nejrychlejsi: generuje trikrat rychleji nez Gemma 31B a prompt zpracuje ctyrikrat rychleji, takze i krok, ve kterem se cte cele okno, trva par sekund. Hemmingway generuje rychleji nez Gemma 31B, ale pise o polovinu vic, nez se chce, a krok mu trva nejdele.
+- **Drzeni zadani** – obe Gemmy delky drzi (krok 391–529 slov, odpoved postavy do 150 slov az na jednu). Hemmingway ne: kroky maji 688–816 slov a posledni usekl limit 1 000 tokenu, 8 z 10 odpovedi postavy je delsich nez 150 slov, poznamky pameti dvakrat narazily na limit 900 tokenu (zachranil je druhy pokus, ktery si logika v tom pripade vyzada) a seznam rozporu neocisloval.
+- **Kartoteka** – levactvi, bryle po mentorovi a to, ze Joaquim nemluvi, drzi vsechny tri texty. Presny letopocet z podpisu mapy ale neopsal zadny, i kdyz ho ma v kazdem pozadavku: Gemma 31B napsala 1041, Gemma 26B-A4B ho rozbila znaky navic a Hemmingway pise dvakrat 1740. Mozna je to dan za kvantizaci kolem 3 bitu na vahu (dok. 01), overene to nemam. Nejlip kartoteku drzi Gemma 31B (pouzila vsech 7 udaju, spatne je jen letopocet), Gemma 26B-A4B nevyuzila strach z vody, u Hemmingwaye je ostrov slabe videt i bez svicky a Joaquim nepouzije tabulku.
+- **Text** – dva soudci (cloudovy LLM Claude Fable 5.2, ne lide) dostali texty bez jmen modelu, kazdy v jinem poradi a pod jinym oznacenim, a shodli se: nejlepsi je Hemmingway, pak Gemma 31B, posledni Gemma 26B-A4B. Hemmingway ma jako jediny vlastni hlas, dobove detaily a dialog s podtextem, ale opakuje oblibene obraty (devetkrat prirovnani „of a man who…“), ma radu drobnych nelogicnosti (namornik nabidne hrdince k piti vodu z podpalubi) a k osnove je volny: spojence ani jednou nejmenuje, necha ho na molu a misto nej vymysli mluviciho namornika. Gemma 31B pise obecnejsi, ale prehlednou akci a osnovou jde nejporadneji; ma jedno rozbite a jedno zdvojene slovo. Gemma 26B-A4B je nejvic prepsana (sedmkrat „frantic“), dej se skoro nehybe a brasna s mapou je jednou u hrdinky a jednou na stole.
+- **Kontext** – co je v okne, pouziji vsechny tri spolehlive: 6, 5 a 6 spravnych odpovedi ze 6 a v pokracovani doslovna citace vzkazu i misto, kde lezel klic. Co z okna vypadlo, zna model jen z pameti, a ta presne udaje ztraci: ze 4 udaju ze zacatku udrzela 1 (obe Gemmy volaci znak) nebo 2 (Hemmingway jmeno a naklad, ale uz ne to, ze jde o prvniho dustojnika a o naklad lodi). Chybejici udaj si modely vymysli (obe Gemmy jmeno Elias, Hemmingway znak KS-14, jmeno Olav Brennan a 42 let) nebo ho obejdou obecnou vetou, zadny nenapsal, ze ho nezna. Rozdil mezi modely je tu mensi nez rozdil mezi oknem a pameti: udrzeni kontextu omezuje hlavne pamet o 250–570 slovech, ne model. Presny udaj, na kterem zalezi, proto patri do kartoteky: zaznam zarazeny do kontextu jde do kazdeho pozadavku cely (presny opis ale nezaruci ani to, viz letopocet).
+- **Zaver** – vychozim modelem zustava **Gemma 4 31B**: drzi delky, format i kartoteku, takze nastroje aplikace s ni funguji bez vyjimek, a text ma druhy nejlepsi. **Hemmingway-1** pise nejlip a vede si nejpodrobnejsi pamet, ale zadani neposloucha (delky, format, osnova); hodi se tomu, kdo chce hlavne styl a text po modelu skrta. **Gemma 4 26B-A4B** je volba pro rychlost: je trikrat rychlejsi a kontext drzi stejne, ale text ma nejslabsi a v kontrole konzistence je nejmin presna. Stejne poradi textu i stejny zaver vysly v bode 1 na jinych pribezich (dok. 01).
+
+Omezeni: kazdy ukol bezel jednou (kontrola konzistence dvakrat) pri teplote 0,8, rozdil o jednu odpoved tedy nic neznamena. Pribeh pro cast B napsala v listopadu Gemma 31B. Texty hodnotil LLM, ne lide, a oba soudci jsou tentyz model, jejich shoda je tedy slabsi dukaz, nez kdyby soudily dva ruzne.
 
 ## Zdroje
 
