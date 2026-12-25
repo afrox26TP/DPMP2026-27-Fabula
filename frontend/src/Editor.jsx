@@ -1,6 +1,6 @@
 // editor projektu: pole pribehu, kapitoly a nastroje s modelem (llm/story.js)
 import { useEffect, useRef, useState } from "react"
-import { checkConsistency, continueStory, deriveStyle, describeEntry, mapRelations, rewritePassage, suggestIdeas, suggestOutline, suggestTitles, summarizeChapter } from "../../llm/story.js"
+import { checkConsistency, continueStory, deriveStyle, describeEntry, mapRelations, rewritePassage, suggestIdeas, suggestOutline, suggestTitles, summarizeChapter, talkTo } from "../../llm/story.js"
 import { stop } from "../../llm/kobold.js"
 import { api } from "./api.js"
 import Codex from "./Codex.jsx"
@@ -20,6 +20,9 @@ export default function Editor({ id }) {
   const [titles, setTitles] = useState([]) // navrhy nazvu od modelu
   const [relations, setRelations] = useState([]) // vztahy mezi postavami pro graf, [kdo, vztah, ke komu]
   const [issues, setIssues] = useState() // rozpory z kontroly konzistence, [] = zadne
+  const [person, setPerson] = useState() // id postavy z kartoteky, se kterou se mluvi
+  const [talk, setTalk] = useState([]) // rozhovor s ni: { from: "user" | "character", text }
+  const [say, setSay] = useState("") // rozepsana replika
   const [instruction, setInstruction] = useState("") // pokyn pro prepis vyberu
   const [undo, setUndo] = useState() // projekt a kapitoly pred posledni zmenou od modelu
   const [error, setError] = useState("")
@@ -215,6 +218,24 @@ export default function Editor({ id }) {
     area.current.setSelectionRange(i, i + quote.length)
   }
 
+  // replika postave z kartoteky; odpoved se ukazuje prubezne, pri chybe nebo Stop se vrati rozhovor i rozepsana replika
+  async function send(e) {
+    e.preventDefault()
+    if (!say.trim()) return
+    const history = [...talk, { from: "user", text: say.trim() }]
+    let streamed = ""
+    setSay("")
+    const done = await run(`Talking to ${who.name}`, async () => {
+      setTalk(history)
+      const text = await withMemory((story, onStatus) => talkTo(story, who, history, piece => setTalk([...history, { from: "character", text: streamed += piece }]), onStatus))
+      setTalk([...history, { from: "character", text }])
+    })
+    if (!done) {
+      setTalk(talk)
+      setSay(say)
+    }
+  }
+
   // stahne rukopis z backendu (docx nebo md); rozepsane zmeny se nejdriv ulozi
   async function download(format) {
     if (await flush.current()) location.href = `/api/projects/${id}/export.${format}`
@@ -229,6 +250,7 @@ export default function Editor({ id }) {
   if (!project) return error && <p className="error">{error}</p>
   const chapter = chapters.find(c => c.id == current)
   const style = styles.find(s => s.id == project.style_id)
+  const characters = codex.filter(e => e.kind == "character"), who = characters.find(c => c.id == person) ?? characters[0]
   const field = (key, label, rows) => {
     const props = { value: project[key], onChange: e => { setProject({ ...project, [key]: e.target.value }); setUndo() } }
     return <label>{label}{rows ? <textarea rows={rows} {...props} /> : <input {...props} />}</label>
@@ -303,6 +325,16 @@ export default function Editor({ id }) {
         {relations.length > 0 && <Relations relations={relations} hide={() => setRelations([])} />}
         {issues && <p className="muted">{issues.length ? "Possible inconsistencies, click one to select its quote:" : "No inconsistencies found."}</p>}
         {issues?.map((issue, i) => <button key={i} className="idea" onClick={() => find(issue)}>{issue}</button>)}
+        <details>
+          <summary>Talk to a character</summary>
+          {who ? <form onSubmit={send}><fieldset className="stack" disabled={!!busy}>
+            <select value={who.id} onChange={e => { setPerson(+e.target.value); setTalk([]) }}>
+              {characters.map(c => <option key={c.id} value={c.id}>{c.name || "Unnamed"}</option>)}
+            </select>
+            {talk.map((m, i) => <p key={i} className="plan"><b>{m.from == "user" ? "You" : who.name}:</b> {m.text}</p>)}
+            <div className="row"><input required placeholder={`Say something to ${who.name}`} value={say} onChange={e => setSay(e.target.value)} /><button>Send</button></div>
+          </fieldset></form> : <p className="muted">Add a character to the codex to talk to them.</p>}
+        </details>
         {unsaved && <p className="error">{unsaved}</p>}
         {error && <p className="error">{error}</p>}
       </section>
